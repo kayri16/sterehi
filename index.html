@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Sterehi</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#641A2E">
+<meta name="robots" content="noindex">
+<meta name="format-detection" content="telephone=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Sterehi">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icone-180.png">
+<link rel="icon" type="image/png" href="icone-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="bandeau" hidden></div>
+<main id="vue" tabindex="-1"><p class="attente">Ouverture de votre carnet…</p></main>
+<div id="barre"></div>
+<nav id="nav" aria-label="Navigation principale"></nav>
+<dialog id="feuille"></dialog>
+<dialog id="question"></dialog>
+<div id="messages" role="status" aria-live="polite"></div>
+<noscript>Sterehi a besoin de JavaScript pour fonctionner.</noscript>
+<script type="module" src="app.js"></script>
+</body>
+</html>
