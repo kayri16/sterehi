@@ -238,10 +238,11 @@ export function varier(recettes, n, stats, deja = [], hasard = Math.random, auj 
   const pris = [...deja]; const choix = []; let reste = recettes.filter((r) => !deja.some((d) => d.id === r.id));
   while (choix.length < n && reste.length) {
     const cout = (r) => {
-      const memeP = r.proteine ? pris.filter((x) => x.proteine === r.proteine).length : 0.5;
-      const memeA = r.accompagnements.reduce((t, a) => t + pris.filter((x) => x.accompagnements.includes(a)).length, 0);
+      // Un champ non précisé compte comme les autres, sinon ces plats sortiraient toujours en premier.
+      const memeP = pris.filter((x) => x.proteine === r.proteine).length;
+      const memeA = r.accompagnements.length ? r.accompagnements.reduce((t, a) => t + pris.filter((x) => x.accompagnements.includes(a)).length, 0) / r.accompagnements.length : pris.filter((x) => !x.accompagnements.length).length;
       const s = stats.get(r.id); const recent = s && joursDepuis(s.derniere, auj) <= 14 ? 2 : 0;
-      return memeP * 3 + memeA * 2 + recent + hasard() * 1.5;
+      return memeP * 3 + memeA * 2 + recent + hasard() * 2.5;
     };
     const m = reste.map((r) => [cout(r), r]).sort((a, b) => a[0] - b[0])[0][1];
     choix.push(m); pris.push(m); reste = reste.filter((r) => r !== m);
