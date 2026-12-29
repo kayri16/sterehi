@@ -65,7 +65,7 @@ const ic = (p, s = 22, f = 'none', w = 1.6) => `<svg aria-hidden="true" width="$
 const COEUR = '<path d="M12 20C5 15 3 11.500 3 8.500A4.500 4.500 0 0 1 12 7a4.500 4.500 0 0 1 9 1.500C21 11.500 19 15 12 20Z"/>';
 const ETOILE = '<path d="M12 4l2.500 5.200l5.500 .8l-4 4l1 5.700l-5 -2.700l-5 2.700l1 -5.700l-4 -4l5.500 -.8Z"/>';
 const I = {
-  x: ic('<path d="M6 6l12 12M18 6L6 18"/>', 20), plus: ic('<path d="M12 5v14M5 12h14"/>'), moins: ic('<path d="M5 12h14"/>'), retour: ic('<path d="M15 5l-7 7l7 7"/>'), suite: ic('<path d="M9 5l7 7l-7 7"/>'),
+  x: ic('<path d="M6 6l12 12M18 6L6 18"/>', 20), plus: ic('<path d="M12 5v14M5 12h14"/>'), moins: ic('<path d="M5 12h14"/>'), retour: ic('<path d="M15 5l-7 7l7 7"/>'), suite: ic('<path d="M9 5l7 7l-7 7"/>'), bas: ic('<path d="M6 9l6 6l6 -6"/>', 20),
   points: ic('<path d="M5 12h.01M12 12h.01M19 12h.01"/>', 24, 'none', 3), poignee: ic('<path d="M5 9h14M5 15h14"/>'), coeur: ic(COEUR), coeurPlein: ic(COEUR, 22, 'currentColor'), loupe: ic('<circle cx="11" cy="11" r="6.500"/><path d="M16 16l4 4"/>'),
   menu: ic('<path d="M4 8h16M4 16h10"/>'), lecture: ic('<path d="M8 5.500v13l10.500 -6.500Z"/>', 20, 'currentColor'), film: ic('<rect x="3" y="6" width="12" height="12" rx="2"/><path d="M15 11l6 -3.500v9l-6 -3.500"/>', 30), page: ic('<path d="M6 3h8l4 4v14h-12ZM14 3v4h4M9 12h6M9 16h6"/>', 20), photo: ic('<path d="M4 8h3l2 -3h6l2 3h3v11h-16Z"/><circle cx="12" cy="13" r="3.500"/>'),
 };
@@ -418,10 +418,18 @@ let choix = null;
 function choisitRecette(titre, sauf = []) {
   return new Promise((ok) => {
     let rep = null; choix = { sauf, prend: (id) => { rep = S.recipes.get(id); fermeFeuille(); } };
-    ouvreFeuille(titre, `<input type="search" data-i="chercheChoix" aria-label="Rechercher" placeholder="Rechercher"><ul id="choix" style="min-height:50vh;margin-top:8px">${listeChoix('')}</ul>`, () => ok(rep));
+ouvreFeuille(titre, corpsChoix(), () => ok(rep));
   });
 }
-const listeChoix = (q) => { const l = recettes().filter((r) => !choix.sauf.includes(r.id) && M.correspond(r, q)); return l.map((r) => `<li><button class="rang" data-a="prendre" data-id="${r.id}">${assiette(r, 48)}<span class="g nomplat" style="font-weight:500">${esc(r.nom)}</span></button></li>`).join('') || '<li class="doux" style="padding:20px 0">Aucune recette trouvée.</li>'; };
+const SANS_PROT = 'Autres';
+const protDe = (r) => (M.PROTEINES.includes(r.proteine) ? r.proteine : SANS_PROT);
+const listeChoix = () => {
+  const l = recettes().filter((r) => !choix.sauf.includes(r.id) && M.correspond(r, choix.q || '') && (!choix.prot || protDe(r) === choix.prot));
+  return l.map((r) => `<li><button class="rang" data-a="prendre" data-id="${r.id}">${assiette(r, 48)}<span class="g"><span class="nomplat" style="font-weight:500">${esc(r.nom)}</span><span class="doux petit">${esc([[r.proteine, ...r.accompagnements].filter(Boolean).join(', '), nbChoisi(r.id) ? 'déjà dans ma sélection' : ''].filter(Boolean).join(', '))}</span></span></button></li>`).join('') || '<li class="doux" style="padding:20px 0">Aucune recette trouvée.</li>';
+};
+// Recherche et protéines restent visibles pendant qu'on déroule la liste.
+const corpsChoix = () => { const p = new Set(recettes().filter((r) => !choix.sauf.includes(r.id)).map(protDe)); return `<div class="fixe"><input type="search" data-i="chercheChoix" aria-label="Rechercher" placeholder="Rechercher un plat, un ingrédient" autocomplete="off"><div class="puces glisse">${[...M.PROTEINES, SANS_PROT].filter((x) => p.has(x)).map((x) => puce(x, false, 'choixProt')).join('')}</div></div><ul id="choix" style="min-height:60vh">${listeChoix()}</ul>`; };
+const majChoix = () => { $('#choix').innerHTML = listeChoix(); photos($('#choix')); };
 
 const J = { sans: [], avec: [], rapide: false, garde: false, jamais: false, acc: [], vus: [] };
 function tireIdee() {
@@ -449,7 +457,7 @@ function pioche(n, deja) {
 function feuilleVarier(refait = true) {
   const deja = (selection(false)?.items || []).map((i) => S.recipes.get(i.recipeId)).filter(Boolean);
   if (refait) V.l = pioche(V.n, deja);
-  ouvreFeuille('Une sélection variée', `<div class="ligne"><span>Nombre de plats</span>${pas(String(V.n), 'varMoins', 'varPlus')}</div>${V.l.length ? `<ul style="margin:10px 0 18px">${V.l.map((r, i) => `<li><div class="rang">${assiette(r, 52)}<span class="g"><span class="nomplat" style="font-weight:500">${esc(r.nom)}</span><span class="doux petit">${esc([r.proteine, ...r.accompagnements].filter(Boolean).join(', '))}</span></span><button class="lien" data-a="varChange" data-v="${i}">Changer</button></div></li>`).join('')}</ul>${V.l.length < V.n ? `<p class="doux petit" style="margin-bottom:14px">Il n'y a pas plus de recettes à proposer.</p>` : ''}<div class="duo"><button class="b p" data-a="varOui">Ajouter ${V.l.length > 1 ? 'ces ' + V.l.length + ' plats' : 'ce plat'}</button><button class="b" data-a="varier">Tout changer</button></div>` : '<p class="doux" style="padding:20px 0">Toutes vos recettes sont déjà dans la sélection.</p>'}`);
+  ouvreFeuille('Une sélection variée', `<div class="ligne"><span>Nombre de plats</span>${pas(String(V.n), 'varMoins', 'varPlus')}</div>${V.l.length ? `<p class="doux petit" style="margin-top:12px">Touchez un plat pour choisir dans la liste, ou « Changer » pour une idée au hasard.</p><ul style="margin:4px 0 18px">${V.l.map((r, i) => `<li><div class="rang"><button class="g derouler" data-a="varChoix" data-v="${i}" aria-label="Choisir un autre plat que ${esc(r.nom)}">${assiette(r, 52)}<span class="g"><span class="nomplat" style="font-weight:500">${esc(r.nom)}</span><span class="doux petit">${esc([r.proteine, ...r.accompagnements].filter(Boolean).join(', '))}</span></span>${I.bas}</button><button class="lien" data-a="varChange" data-v="${i}">Changer</button></div></li>`).join('')}</ul>${V.l.length < V.n ? `<p class="doux petit" style="margin-bottom:14px">Il n'y a pas plus de recettes à proposer.</p>` : ''}<div class="duo"><button class="b p" data-a="varOui">Ajouter ${V.l.length > 1 ? 'ces ' + V.l.length + ' plats' : 'ce plat'}</button><button class="b" data-a="varier">Tout changer</button></div>` : '<p class="doux" style="padding:20px 0">Toutes vos recettes sont déjà dans la sélection.</p>'}`);
 }
 function feuilleFiltres() {
   const g = (t, k, l) => `<p class="leg" style="margin-top:18px">${t}</p><div class="puces">${l.map((x) => puce(x, F[k].includes(x), 'filtreF', k + '|' + x)).join('')}</div>`; const n = trouve().length;
@@ -674,7 +682,7 @@ const A = {
   async slotVers(d, aussi) { const w = S.weeks.get(Number(d.s)); const id = w.slots[d.v]; const c = S.weeks.get(Number(d.p)); const ops = []; if (!c.slots.includes(id)) ops.push(metSemaine(c.id, [...c.slots, id])); if (aussi !== true) ops.push(metSemaine(w.id, w.slots.filter((_, i) => i !== Number(d.v)))); await enregistre(ops); fermeFeuille(); affiche(); dit(ops.length ? (aussi === true ? 'Ajoutée à la semaine ' : 'Déplacée vers la semaine ') + c.id : 'Déjà dans la semaine ' + c.id); },
   slotAussi: (d) => A.slotVers(d, true),
   async ajouteSemaine(d) { const w = S.weeks.get(Number(d.v)); const r = await choisitRecette('Ajouter à la semaine ' + w.id, w.slots); if (!r) return; await enregistre([metSemaine(w.id, [...w.slots, r.id])]); affiche(); },
-  prendre: (d) => choix.prend(d.id),
+  prendre: (d) => choix.prend(d.id), choixProt(d) { choix.prot = choix.prot === d.v ? '' : d.v; $$('[data-a=choixProt]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === choix.prot)); majChoix(); },
   // sélection
   menuRepas(d) { const i = selection().items.find((x) => x.uid === d.v); const x = `data-v="${d.v}"`; ouvreFeuille(S.recipes.get(i.recipeId).nom, `<div class="ligne" style="margin-bottom:18px"><span>Prévu pour</span>${pas(pers(i.portions), 'repasMoins', 'repasPlus', x)}</div>` + menuB([['Remplacer par un autre plat', 'repasRemplace', x], ['Ajouter ce plat une fois de plus', 'repasEncore', x], ['Retirer de la sélection', 'repasOte', x]])); },
   async repasPortions(d, k) { const s = selection(); await metSelection({ ...s, items: s.items.map((i) => (i.uid === d.v ? { ...i, portions: Math.min(50, Math.max(1, i.portions + k)) } : i)) }); affiche(); A.menuRepas(d); }, repasMoins: (d) => A.repasPortions(d, -1), repasPlus: (d) => A.repasPortions(d, 1),
@@ -692,6 +700,13 @@ const A = {
   varier() { if (!recettes().length) return dit('Ajoutez d’abord des recettes.'); feuilleVarier(); feuille.scrollTop = 0; }, varMoins() { V.n = Math.max(1, V.n - 1); V.l = V.l.slice(0, V.n); feuilleVarier(false); }, varPlus() { V.n = Math.min(14, V.n + 1); A.varComplete(); },
   varComplete() { const deja = [...(selection(false)?.items || []).map((i) => S.recipes.get(i.recipeId)).filter(Boolean), ...V.l]; V.l = [...V.l, ...pioche(V.n - V.l.length, deja)]; feuilleVarier(false); },
   varChange(d) { const i = Number(d.v); const deja = [...(selection(false)?.items || []).map((x) => S.recipes.get(x.recipeId)).filter(Boolean), ...V.l]; const actuel = V.l[i]; const autres = deja.filter((r) => r !== actuel); const [r] = pioche(1, autres); const ok = r && r.id !== actuel.id; if (ok) V.l[i] = r; else dit('Pas d’autre recette à proposer.'); feuilleVarier(false); if (ok) $$('#feuille li')[i]?.classList.add('neuf'); },
+  varChoix(d) {
+    const i = Number(d.v); const y = feuille.scrollTop; const ici = location.hash;
+    const revient = (neuf) => { surFermeture = null; feuilleVarier(false); feuille.scrollTop = y; if (neuf) $$('#feuille li')[i]?.classList.add('neuf'); };
+    choix = { sauf: V.l.map((r) => r.id), prend: (id) => { V.l[i] = S.recipes.get(id); V.vus.add(id); revient(true); } };
+    // Fermer sans choisir ramène à la sélection proposée, sauf si on a quitté l'écran.
+    ouvreFeuille('Choisir un plat', `<p class="doux petit nomplat">À la place de : ${esc(V.l[i].nom)}</p>` + corpsChoix(), () => { if (location.hash === ici) revient(false); });
+  },
   async varOui() { await ajouteSelection(V.l); fermeFeuille(); affiche(); dit(pl(V.l.length, 'plat ajouté', 'plats ajoutés')); },
   delai() { const d = reglage('delai'); const l = [15, 30, 45, 60, 90]; ouvreFeuille('À redécouvrir après', `<div class="puces">${l.map((x) => puce(x + ' jours', x === d, 'delaiOui', x)).join('')}</div><form data-form="delai"><label class="ch"><span>Ou un autre délai, en jours</span><input name="j" inputmode="numeric" value="${l.includes(d) ? '' : d}"></label><button class="b p" style="margin-top:14px">Utiliser ce délai</button></form>`); },
   async delaiOui(d) { const n = Math.round(Number(d.v)); if (!(n >= 1 && n <= 3650)) return dit('Indiquez un nombre de jours, par exemple 40.', true); await metMeta('reglages', { ...meta('reglages', {}), delai: n }); fermeFeuille(); affiche(); },
@@ -732,7 +747,7 @@ const A = {
 // ================= champs et formulaires =================
 const saisies = {
   cherche(e) { F.q = e.value; $('#resultats').innerHTML = resultats(); photos($('#resultats')); },
-  chercheChoix(e) { $('#choix').innerHTML = listeChoix(e.value); photos($('#choix')); },
+  chercheChoix(e) { choix.q = e.value; majChoix(); },
 };
 const changes = {
   async coche(e) { await metArticle(S.lists.get(e.dataset.l), e.dataset.v, { ok: e.checked }); affiche(); },
