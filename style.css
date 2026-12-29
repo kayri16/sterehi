@@ -133,4 +133,6 @@ dialog[open]{animation:monte .22s ease-out}
 #barre:not(:empty)~#messages{bottom:calc(144px + var(--bas))}
 #messages p{background:var(--encre);color:#fff;border-radius:14px;padding:12px 18px;font-weight:500;max-width:100%}
 #messages p.ko{background:#9B1C1C}
-@media (prefers-reduced-motion:reduce){dialog[open]{animation:none}}
+li.neuf{animation:neuf 1.4s ease-out;border-radius:12px}
+@keyframes neuf{0%,35%{background:var(--beige)}to{background:transparent}}
+@media (prefers-reduced-motion:reduce){li.neuf{animation:none}dialog[open]{animation:none}}

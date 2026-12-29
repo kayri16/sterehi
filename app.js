@@ -49,10 +49,12 @@ question.addEventListener('close', () => { const f = repond; repond = null; f?.(
 let surFermeture = null;
 function ouvreFeuille(titre, html, fin = null) {
   if (!feuille.open) surFermeture = null;
+  // Même fenêtre redessinée : on reste à l'endroit où l'on était.
+  const y = feuille.open && feuille.dataset.titre === titre ? feuille.scrollTop : 0; feuille.dataset.titre = titre;
   feuille.innerHTML = `<div class="int"><div class="hautf"><h2>${esc(titre)}</h2><button class="r fond" data-a="fermer" aria-label="Fermer" style="margin:-6px -6px 0 0">${I.x}</button></div>${html}</div>`;
   if (fin) surFermeture = fin;
   if (!feuille.open) feuille.showModal();
-  feuille.scrollTop = 0; photos(feuille);
+  feuille.scrollTop = y; photos(feuille);
 }
 const fermeFeuille = () => { if (feuille.open) feuille.close(); };
 feuille.addEventListener('close', () => { if (feuille.open) return; const f = surFermeture; surFermeture = null; feuille.innerHTML = ''; f?.(); });
@@ -687,9 +689,9 @@ const A = {
   inspire() { J.vus = []; if (!recettes().length) return dit('Ajoutez d’abord des recettes.'); feuilleIdee(); }, autreIdee: feuilleIdee,
   idee(d) { const [k, x] = d.v.split('|'); if (x) { J[k] = bascule(J[k], x); if (k === 'avec' && x === 'Poulet' && J.avec.includes(x)) J.sans = []; if (k === 'sans' && J.sans.length) J.avec = J.avec.filter((y) => y !== x); } else J[k] = !J[k]; J.vus = []; feuilleIdee(); },
   async ideeOui(d) { await ajouteSelection([S.recipes.get(d.id)]); fermeFeuille(); affiche(); dit('Ajouté à votre sélection'); },
-  varier() { if (!recettes().length) return dit('Ajoutez d’abord des recettes.'); feuilleVarier(); }, varMoins() { V.n = Math.max(1, V.n - 1); V.l = V.l.slice(0, V.n); feuilleVarier(false); }, varPlus() { V.n = Math.min(14, V.n + 1); A.varComplete(); },
+  varier() { if (!recettes().length) return dit('Ajoutez d’abord des recettes.'); feuilleVarier(); feuille.scrollTop = 0; }, varMoins() { V.n = Math.max(1, V.n - 1); V.l = V.l.slice(0, V.n); feuilleVarier(false); }, varPlus() { V.n = Math.min(14, V.n + 1); A.varComplete(); },
   varComplete() { const deja = [...(selection(false)?.items || []).map((i) => S.recipes.get(i.recipeId)).filter(Boolean), ...V.l]; V.l = [...V.l, ...pioche(V.n - V.l.length, deja)]; feuilleVarier(false); },
-  varChange(d) { const i = Number(d.v); const deja = [...(selection(false)?.items || []).map((x) => S.recipes.get(x.recipeId)).filter(Boolean), ...V.l]; const actuel = V.l[i]; const autres = deja.filter((r) => r !== actuel); const [r] = pioche(1, autres); if (r && r.id !== actuel.id) V.l[i] = r; else dit('Pas d’autre recette à proposer.'); feuilleVarier(false); },
+  varChange(d) { const i = Number(d.v); const deja = [...(selection(false)?.items || []).map((x) => S.recipes.get(x.recipeId)).filter(Boolean), ...V.l]; const actuel = V.l[i]; const autres = deja.filter((r) => r !== actuel); const [r] = pioche(1, autres); const ok = r && r.id !== actuel.id; if (ok) V.l[i] = r; else dit('Pas d’autre recette à proposer.'); feuilleVarier(false); if (ok) $$('#feuille li')[i]?.classList.add('neuf'); },
   async varOui() { await ajouteSelection(V.l); fermeFeuille(); affiche(); dit(pl(V.l.length, 'plat ajouté', 'plats ajoutés')); },
   delai() { const d = reglage('delai'); const l = [15, 30, 45, 60, 90]; ouvreFeuille('À redécouvrir après', `<div class="puces">${l.map((x) => puce(x + ' jours', x === d, 'delaiOui', x)).join('')}</div><form data-form="delai"><label class="ch"><span>Ou un autre délai, en jours</span><input name="j" inputmode="numeric" value="${l.includes(d) ? '' : d}"></label><button class="b p" style="margin-top:14px">Utiliser ce délai</button></form>`); },
   async delaiOui(d) { const n = Math.round(Number(d.v)); if (!(n >= 1 && n <= 3650)) return dit('Indiquez un nombre de jours, par exemple 40.', true); await metMeta('reglages', { ...meta('reglages', {}), delai: n }); fermeFeuille(); affiche(); },
