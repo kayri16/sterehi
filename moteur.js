@@ -304,6 +304,10 @@ export function lireTitres(texte) {
   return res;
 }
 
+// ---------- étapes collées : une ligne = une étape ----------
+const NUMERO = /^(?:(?:étape|etape)\s*)?\d{1,2}(?:\ufe0f?\u20e3|\s*(?:[.):]|[–—-](?=\s))(?!\s*\d+\s*(?:min|h|g|cl|ml|l)\b)(?!\d))\s*/i;
+export const lireEtapes = (t) => String(t ?? '').split(/\r?\n/).map((l) => l.replace(/^[\s•*·▪–—-]+/, '').replace(NUMERO, '').replace(/^(?:étape|etape)\s*\d{1,2}\s*$/i, '').trim()).filter(Boolean);
+
 // ---------- archive ZIP ----------
 const TABLE = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
 const crcSuite = (c, b) => { for (let i = 0; i < b.length; i++) c = TABLE[(c ^ b[i]) & 255] ^ (c >>> 8); return c; };

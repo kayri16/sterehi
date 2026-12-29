@@ -275,7 +275,7 @@ ${n ? `<div class="puces pad" style="padding-top:18px">${puce('Toutes', !nbFiltr
 ${faits.length ? `<dl class="faits" style="grid-template-columns:repeat(${faits.length},minmax(0,1fr))">${faits.map(([a, b]) => `<div><dt>${a}</dt><dd>${esc(b)}</dd></div>`).join('')}</dl>` : ''}
 <div class="pad pile" style="padding-top:24px">${r.etapes.length ? `<a class="b p" href="#/cuisine/${id}">Commencer à cuisiner</a>` : ''}<div class="duo"><button class="b" data-a="prepare" data-id="${id}">Je l’ai préparée</button>${r.archive ? `<button class="b" data-a="desarchive" data-id="${id}">Désarchiver</button>` : `<button class="b" data-a="choisir" data-id="${id}">${c ? 'Choisie' + (c > 1 ? ' ' + c + ' fois' : '') : 'Sélectionner'}</button>`}</div></div>
 <section class="sec"><div class="ligne" style="flex-wrap:wrap"><h2>Ingrédients</h2>${r.ingredients.length ? pas(pers(p), 'portMoins', 'portPlus', `data-id="${id}"`) : ''}</div>${r.ingredients.length ? `<ul style="margin-top:8px">${r.ingredients.map((i) => `<li class="rang" style="min-height:50px"><span class="g nomplat">${esc(i.nom)}</span><span class="fort">${esc(M.fmtQ(i.q == null ? null : i.q * f, i.u))}</span></li>`).join('')}</ul>${p !== r.portions ? `<p class="doux petit" style="margin-top:10px">Recette prévue pour ${pers(r.portions)}, quantités recalculées.</p>` : ''}` : `<p class="doux" style="margin:8px 0 14px">Ajoutez les ingrédients pour créer vos listes de courses.</p><a class="b" href="#/editer/${id}">Compléter la recette</a>`}</section>
-${r.etapes.length ? `<section class="sec"><h2>Préparation</h2><ol>${r.etapes.map((e, i) => `<li class="etape"><span class="t">${i + 1}</span><p class="nomplat">${esc(e)}</p></li>`).join('')}</ol></section>` : ''}
+${r.etapes.length ? `<section class="sec"><div class="ligne"><h2>Préparation</h2><button class="lien" data-a="etapes" data-id="${id}">Modifier</button></div><ol>${r.etapes.map((e, i) => `<li class="etape"><span class="t">${i + 1}</span><p class="nomplat">${esc(e)}</p></li>`).join('')}</ol></section>` : `<section class="sec"><h2>Préparation</h2><p class="doux" style="margin:8px 0 14px">Collez toute la recette d'un coup, une étape par ligne.</p><button class="b" data-a="etapes" data-id="${id}">Ajouter les étapes</button></section>`}
 ${blocMedias(r)}
 <section class="sec"><h2>Ma note</h2>${etoiles(r.note, 'noteFiche').replaceAll('data-a="noteFiche"', `data-a="noteFiche" data-id="${id}"`)}<label class="coche" style="border:0"><input type="checkbox" data-c="famille" data-id="${id}" ${r.famille ? 'checked' : ''}>Préféré de la famille</label>${r.notes ? `<p style="white-space:pre-line;margin-top:6px">${esc(r.notes)}</p>` : ''}</section>
 ${com.length ? `<section class="sec"><h2>Mes dégustations</h2><ul>${com.map((h) => `<li class="rang"><span class="g"><span>${esc(h.commentaire || 'Sans commentaire')}</span><span class="doux petit">${jourLong(h.date)}</span></span>${h.note ? `<b>${h.note}/5</b>` : ''}</li>`).join('')}</ul></section>` : ''}
@@ -297,7 +297,7 @@ ${E.repris ? `<div class="carte" style="margin-top:20px"><p class="fort">Votre s
 <label class="ch"><span>Description (facultatif)</span><textarea data-e="description">${esc(d.description)}</textarea></label>
 <div class="duo">${ch('Portions', 'portions', 'inputmode="numeric" pattern="[0-9]*"')}<label class="ch"><span>Difficulté</span><select data-e="difficulte">${options(M.DIFFICULTES, d.difficulte, 'Non précisée')}</select></label>${ch('Préparation (min)', 'prep', 'inputmode="numeric" pattern="[0-9]*"')}${ch('Cuisson (min)', 'cuisson', 'inputmode="numeric" pattern="[0-9]*"')}</div>
 <section style="padding-top:32px"><h2>Ingrédients</h2><p class="doux petit" style="margin-top:4px">Quantités pour le nombre de portions indiqué plus haut.</p>${d.ingredients.map((i, n) => `<div class="ingr"><input aria-label="Quantité" inputmode="decimal" placeholder="Qté" data-ing="${n}|q" value="${esc(i.q)}"><select aria-label="Unité" data-ing="${n}|u">${options(M.UNITES, i.u)}</select><button type="button" class="r" data-a="oteIng" data-v="${n}" aria-label="Retirer ${esc(i.nom || 'cet ingrédient')}">${I.x}</button><input class="nom" aria-label="Ingrédient" placeholder="Ingrédient" data-ing="${n}|nom" value="${esc(i.nom)}"><span></span><select class="ray" aria-label="Rayon" data-ing="${n}|rayon">${options(M.RAYONS, i.rayon)}</select></div>`).join('')}<div class="duo" style="margin-top:14px"><button type="button" class="b" data-a="ajIng">${I.plus}Un ingrédient</button><button type="button" class="b" data-a="collerIng">Coller une liste</button></div></section>
-<section style="padding-top:32px"><h2>Étapes</h2>${d.etapes.map((e, n) => `<div style="display:flex;gap:8px;align-items:flex-start;margin-top:14px"><span class="t" style="font-size:24px;color:var(--action);width:22px;padding-top:12px;flex:none">${n + 1}</span><textarea data-et="${n}" aria-label="Étape ${n + 1}">${esc(e)}</textarea><button type="button" class="r" data-a="oteEt" data-v="${n}" aria-label="Retirer l'étape ${n + 1}">${I.x}</button></div>`).join('')}<div class="duo" style="margin-top:14px"><button type="button" class="b" data-a="ajEt">${I.plus}Une étape</button><button type="button" class="b" data-a="collerEt">Coller les étapes</button></div></section>
+<section style="padding-top:32px"><h2>Étapes</h2><p class="doux petit" style="margin:4px 0 12px">Collez ou écrivez toute la recette ici, une étape par ligne. Les numéros s'ajoutent tout seuls.</p><textarea data-e="etapesTexte" aria-label="Étapes de la recette" style="min-height:260px">${esc(d.etapesTexte ?? d.etapes.join('\n'))}</textarea><p class="doux petit" id="nbEtapes" aria-live="polite" style="margin-top:6px">${nbEtapes(d.etapesTexte ?? d.etapes.join('\n'))}</p></section>
 <section style="padding-top:32px"><h2>Pour la retrouver</h2><label class="ch"><span>Protéine</span><select data-e="proteine">${options(M.PROTEINES, d.proteine, 'Non précisée')}</select></label>${g('Accompagnement', 'accompagnements', M.ACCOMPAGNEMENTS)}${g('Mode de cuisson', 'cuissons', M.CUISSONS)}<label class="ch"><span>Légumes, séparés par des virgules</span><input data-e="legumes" value="${esc(Array.isArray(d.legumes) ? d.legumes.join(', ') : d.legumes)}"></label><label class="ch"><span>Catégorie</span><input data-e="categorie" list="cats" value="${esc(d.categorie)}"><datalist id="cats">${cats.map((c) => `<option value="${esc(c)}">`).join('')}</datalist></label>
 <fieldset style="border:0;padding:0;margin:18px 0 0"><legend class="leg">Mes semaines</legend><div class="puces">${[1, 2, 3, 4].map((i) => puce('Semaine ' + i, E.semaines.includes(i), 'eSemaine', i)).join('')}</div></fieldset>
 <label class="ch"><span>Notes personnelles</span><textarea data-e="notes">${esc(d.notes)}</textarea></label></section>
@@ -393,6 +393,9 @@ ${vis.length ? `<div class="mosaique">${vis.map((m, i) => `<button data-a="media
 ${liens.length ? `<ul style="margin-top:8px">${liens.map((m) => { const s = M.siteDe(m.url).nom; const g = m.genre === 'video' ? 'Vidéo' : 'Recette originale'; return `<li class="rang" style="min-height:68px;gap:10px"><a class="g" style="color:inherit;display:flex;align-items:center;gap:12px;min-height:52px" href="${esc(m.url)}" target="_blank" rel="noopener noreferrer"><span class="r fond">${m.genre === 'video' ? I.lecture : I.page}</span><span style="min-width:0"><span class="nomplat" style="display:block;font-weight:500">${esc(m.titre || g)}</span><span class="doux petit" style="display:block">${esc(m.titre ? g + ' sur ' + s : s)}</span></span></a><button class="r" data-a="lien" ${x} data-v="${m.id}" aria-label="Modifier ou retirer ce lien">${I.points}</button></li>`; }).join('')}</ul>` : ''}
 ${ms.length ? '' : `<p class="doux" style="margin:8px 0 14px">Gardez ici d'autres photos, une vidéo ou le lien de la recette d'origine.</p><button class="b" data-a="mediaAjout" ${x}>${I.plus}Ajouter un contenu</button>`}</section>`;
 }
+const nbEtapes = (t) => { const n = M.lireEtapes(t).length; return n ? pl(n, 'étape reconnue', 'étapes reconnues') : ''; };
+// Sans changement du texte, on garde les étapes telles quelles.
+const etapesDe = (r, texte) => (texte == null || texte === r.etapes.join('\n') ? r.etapes : M.lireEtapes(texte));
 const nomH = (h) => S.recipes.get(h.recipeId)?.nom || h.nom || 'Recette supprimée';
 const vignette = (r) => `<a href="#/fiche/${r.id}">${assiette(r, 132)}<span class="nomplat">${esc(r.nom)}</span></a>`;
 function resultats() {
@@ -629,6 +632,10 @@ const A = {
     const ops = [{ t: 'recipes', ote: r.id }, ...otePhotos(M.photosDe(r), r.id)]; for (const s of S.weeks.values()) if (s.slots.includes(r.id)) ops.push(metSemaine(s.id, s.slots.filter((x) => x !== r.id))); for (const s of S.selections.values()) if (s.items.some((i) => i.recipeId === r.id)) ops.push({ t: 'selections', met: { ...s, items: s.items.filter((i) => i.recipeId !== r.id) } });
     await enregistre(ops); await nettoieVideos().catch(() => {}); fermeFeuille(); va('recettes', true); dit('Recette supprimée');
   },
+  etapes(d) {
+    const r = S.recipes.get(d.id); const t = texteEtapes.get(d.id) ?? r.etapes.join('\n');
+    ouvreFeuille('Étapes de la recette', `<form data-form="etapes" data-id="${r.id}"><p class="doux petit" style="margin-bottom:10px">Une étape par ligne. Les numéros s'ajoutent tout seuls.</p><textarea name="t" data-i="etapes" aria-label="Étapes de la recette" style="min-height:46vh" placeholder="Couper les oignons&#10;Faire revenir la viande&#10;Laisser mijoter 30 minutes">${esc(t)}</textarea><p class="doux petit" id="nbEtapesF" aria-live="polite" style="margin:6px 0 14px;min-height:21px">${nbEtapes(t)}</p><button class="b p">Enregistrer les étapes</button></form>`);
+  },
   // photos et vidéos
   mediaAjout(d) { const x = `data-id="${d.id}"`; ouvreFeuille('Ajouter un contenu', menuB([['Des photos', 'medPhotos', x, 'p'], ['Une vidéo de l’iPhone', 'medVideo', x], ['Un lien vidéo ou recette', 'medLien', x]]) + `<p class="doux petit" style="margin-top:14px">Un lien ne prend presque pas de place. Une vidéo importée est copiée dans l'application, jusqu'à ${VIDEO_MAX / 1048576} Mo.</p>`); },
   async medPhotos(d) {
@@ -666,11 +673,8 @@ const A = {
   // saisie
   ePuce(d) { const [k, x] = d.v.split('|'); E.r[k] = bascule(E.r[k], x); poseBrouillon(); affiche(); }, eSemaine(d) { E.semaines = bascule(E.semaines, Number(d.v)); poseBrouillon(); affiche(); },
   ajIng() { E.r.ingredients.push({ nom: '', q: '', u: 'g', rayon: 'Autres', auto: true }); poseBrouillon(); affiche(); $(`[data-ing="${E.r.ingredients.length - 1}|q"]`)?.focus(); }, oteIng(d) { E.r.ingredients.splice(Number(d.v), 1); poseBrouillon(); affiche(); },
-  ajEt() { E.r.etapes.push(''); poseBrouillon(); affiche(); $(`[data-et="${E.r.etapes.length - 1}"]`)?.focus(); }, oteEt(d) { E.r.etapes.splice(Number(d.v), 1); poseBrouillon(); affiche(); },
   collerIng() { ouvreFeuille('Coller les ingrédients', `<p class="doux" style="margin-bottom:12px">Un ingrédient par ligne, avec sa quantité.</p><textarea id="colle" style="min-height:220px" aria-label="Ingrédients" placeholder="600 g de …&#10;2 oignons&#10;20 cl de crème"></textarea><button class="b p" style="margin-top:12px" data-a="colleIngOui">Ajouter à la recette</button>`); },
   colleIngOui() { const l = $('#colle').value.split('\n').map(M.parseIngredient).filter(Boolean); E.r.ingredients = E.r.ingredients.filter((i) => i.nom.trim()).concat(l.map((i) => ({ ...i, q: i.q == null ? '' : M.fmtNombre(i.q) }))); poseBrouillon(); fermeFeuille(); affiche(); dit(`${pl(l.length, 'ingrédient ajouté', 'ingrédients ajoutés')}, vérifiez les quantités`); },
-  collerEt() { ouvreFeuille('Coller les étapes', `<p class="doux" style="margin-bottom:12px">Une étape par ligne ou par paragraphe.</p><textarea id="colle" style="min-height:220px" aria-label="Étapes"></textarea><button class="b p" style="margin-top:12px" data-a="colleEtOui">Ajouter à la recette</button>`); },
-  colleEtOui() { const t = $('#colle').value; const l = (/\n\s*\n/.test(t) ? t.split(/\n\s*\n/) : t.split('\n')).map((x) => x.replace(/^\s*(?:étape\s*)?\d{1,2}\s*[.):–-]\s*/i, '').trim()).filter(Boolean); E.r.etapes = E.r.etapes.filter((x) => x.trim()).concat(l); poseBrouillon(); fermeFeuille(); affiche(); },
   async jeteBrouillon() { await sansBrouillon(); affiche(false); },
   async annuleEdit() { if (E && S.meta.has('brouillon') && !await demande({ titre: 'Abandonner cette saisie ?', texte: 'Vos changements ne seront pas enregistrés.', oui: 'Abandonner', non: 'Continuer la saisie', danger: true })) return; const c = E?.cle; await sansBrouillon(); retour(c && c !== 'nouvelle' ? 'fiche/' + c : 'recettes'); },
   // semaines
@@ -745,7 +749,9 @@ const A = {
 };
 
 // ================= champs et formulaires =================
+const texteEtapes = new Map(); // texte pas encore enregistré, gardé si la fenêtre se ferme
 const saisies = {
+  etapes(e) { texteEtapes.set(e.form.dataset.id, e.value); $('#nbEtapesF').textContent = nbEtapes(e.value); },
   cherche(e) { F.q = e.value; $('#resultats').innerHTML = resultats(); photos($('#resultats')); },
   chercheChoix(e) { choix.q = e.value; majChoix(); },
 };
@@ -758,6 +764,12 @@ const changes = {
 };
 const quantites = (f) => { const l = $$('[name=q]', f).map((x, i) => [x.value.trim(), $$('[name=u]', f)[i].value]); if (l.some(([v]) => v && M.parseNombre(v) == null)) { $('#errQ').hidden = false; return null; } return l.map(([v, u]) => ({ q: v ? M.parseNombre(v) : null, u })); };
 const formulaires = {
+  async etapes(f) {
+    const r = S.recipes.get(f.dataset.id); const etapes = etapesDe(r, f.t.value);
+    if (!etapes.length && r.etapes.length && !await demande({ titre: 'Effacer toutes les étapes ?', texte: 'La zone est vide : les étapes de cette recette seront supprimées.', oui: 'Effacer les étapes', danger: true })) return;
+    await enregistre([{ t: 'recipes', met: { ...r, etapes, modifieLe: Date.now() } }, ...(meta('cuisine')?.id === r.id ? [{ t: 'meta', ote: 'cuisine' }] : [])]);
+    texteEtapes.delete(r.id); fermeFeuille(); affiche(); dit(etapes.length ? pl(etapes.length, 'étape enregistrée', 'étapes enregistrées') : 'Étapes effacées');
+  },
   async lien(f) {
     const url = M.lireLien(f.url.value); if (!url) { $('#errLien').hidden = false; f.url.focus(); return; } const r = S.recipes.get(f.dataset.id); const ms = r.medias || []; const id = f.dataset.v;
     if (ms.some((m) => m.url === url && m.id !== id)) { dit('Ce lien est déjà dans la recette.', true); return; }
@@ -768,7 +780,7 @@ const formulaires = {
     const d = E.r; const mauvais = d.ingredients.find((i) => i.nom.trim() && String(i.q).trim() && M.parseNombre(i.q) == null);
     if (!d.nom.trim()) { $('#errNom').hidden = false; $('[data-e=nom]').focus(); $('[data-e=nom]').scrollIntoView({ block: 'center' }); return; }
     if (mauvais) { dit(`La quantité « ${mauvais.q} » de ${mauvais.nom} n'est pas un nombre.`, true); return; }
-    const ancien = S.recipes.get(d.id); const vivant = ancien ? { photoId: ancien.photoId, medias: ancien.medias || [], favori: ancien.favori, famille: ancien.famille, note: ancien.note, archive: ancien.archive } : {};
+    const ancien = S.recipes.get(d.id); d.etapes = etapesDe(d, d.etapesTexte); const vivant = ancien ? { photoId: ancien.photoId, medias: ancien.medias || [], favori: ancien.favori, famille: ancien.famille, note: ancien.note, archive: ancien.archive } : {};
     const r = M.normRecette({ ...d, ...vivant, nom: d.nom.replace(/\s+/g, ' '), modifieLe: Date.now() }); const ops = [{ t: 'recipes', met: r }, { t: 'meta', ote: 'brouillon' }];
     for (const w of S.weeks.values()) { const a = w.slots.includes(r.id); const v = E.semaines.includes(w.id); if (a && !v) ops.push(metSemaine(w.id, w.slots.filter((x) => x !== r.id))); if (!a && v) ops.push(metSemaine(w.id, [...w.slots, r.id])); }
     clearTimeout(tBrouillon); const neuve = E.cle === 'nouvelle'; await enregistre(ops); E = null; delete portionsVues[r.id]; if (neuve || !profondeur) va('fiche/' + r.id, true); else history.back(); dit('Recette enregistrée');
@@ -799,7 +811,7 @@ document.addEventListener('submit', (e) => { e.preventDefault(); const f = e.tar
 document.addEventListener('change', (e) => { const c = e.target.dataset?.c; if (c) lance(() => changes[c](e.target)); });
 document.addEventListener('input', (e) => {
   const t = e.target; const d = t.dataset; if (d.i) { saisies[d.i](t); return; } if (!E) return;
-  if (d.e) { E.r[d.e] = t.value; if (d.e === 'nom') $('#errNom').hidden = true; } else if (d.et) E.r.etapes[Number(d.et)] = t.value;
+  if (d.e) { E.r[d.e] = t.value; if (d.e === 'nom') $('#errNom').hidden = true; if (d.e === 'etapesTexte') $('#nbEtapes').textContent = nbEtapes(t.value); }
   else if (d.ing) { const [n, k] = d.ing.split('|'); const i = E.r.ingredients[Number(n)]; i[k] = t.value; if (k === 'rayon') i.auto = false; if (k === 'nom' && i.auto) { i.rayon = M.devineRayon(t.value); const s = $(`[data-ing="${n}|rayon"]`); if (s) s.value = i.rayon; } } else return;
   poseBrouillon();
 });
