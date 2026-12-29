@@ -182,7 +182,7 @@ function affiche(garde = true) {
 addEventListener('hashchange', (e) => {
   const cle = new URL(e.oldURL).hash; defil.set(cle, courante?.y ?? 0);
   profondeur = Math.max(0, profondeur + (avance ? 1 : -1));
-  fermeFeuille(); if (question.open) question.close(); if (E) E.repris = true;
+  fermeFeuille(); if (question.open) question.close(); if (E && E.modifie) E.repris = true; else E = null; // rien de saisi : on relira la recette enregistrée
   const y = avance ? 0 : (defil.get(location.hash) || 0); avance = false;
   try { affiche(false); } catch (x) { echec(x); }
   scrollTo(0, y); courante = { y }; vue.focus({ preventScroll: true }); veille();
@@ -230,6 +230,14 @@ const F = { q: '', proteines: [], accompagnements: [], cuissons: [], durees: [],
 const ctx = () => ({ stats, auj: M.isoJour(), rapide: reglage('rapide'), delai: reglage('delai') });
 const nbFiltres = () => ['proteines', 'accompagnements', 'cuissons', 'durees', 'statuts'].reduce((t, k) => t + F[k].length, 0);
 const trouve = () => { const c = ctx(); return recettes().filter((r) => M.correspond(r, F.q) && M.passeFiltres(r, F, c)); };
+// Une saisie en cours ne doit jamais effacer ce qui a été enregistré ailleurs entre-temps (étapes, ingrédients, semaines…).
+const CHAMPS = ['nom', 'description', 'portions', 'prep', 'cuisson', 'difficulte', 'categorie', 'proteine', 'accompagnements', 'legumes', 'cuissons', 'ingredients', 'etapes', 'notes'];
+const champsDe = (r) => Object.fromEntries(CHAMPS.map((k) => [k, structuredClone(r[k])]));
+const enCases = (l) => l.map((i) => ({ ...i, q: i.q == null ? '' : M.fmtNombre(i.q) }));
+function recale(e, r) {
+  if (e.orig) for (const k of CHAMPS) if (JSON.stringify(r[k]) !== JSON.stringify(e.orig[k])) { e.r[k] = k === 'ingredients' ? enCases(r[k]) : structuredClone(r[k]); if (k === 'etapes') delete e.r.etapesTexte; e.orig[k] = structuredClone(r[k]); }
+  const s = semainesDe(r.id); if (e.origSem && JSON.stringify(s) !== JSON.stringify(e.origSem)) { e.semaines = s; e.origSem = [...s]; }
+}
 let E = null; // brouillon de la recette en cours de saisie
 let portionsVues = {};
 
@@ -274,7 +282,7 @@ ${n ? `<div class="puces pad" style="padding-top:18px">${puce('Toutes', !nbFiltr
 <div class="pad centre" style="padding-top:18px"><h1 class="nomplat" style="font-size:32px;color:var(--action)">${esc(r.nom)}</h1><p class="doux" style="margin-top:10px">${s ? `Préparé ${s.n} fois, la dernière ${M.joursDepuis(s.derniere) < 2 ? jourRel(s.derniere).toLowerCase() : 'le ' + jourLong(s.derniere)}` : 'Jamais préparé'}</p>${r.archive ? '<p class="fort" style="margin-top:8px">Recette archivée</p>' : ''}${r.famille ? '<p class="fort" style="margin-top:8px;color:var(--action)">Préféré de la famille</p>' : ''}${r.photoId ? '' : `<button class="lien" data-a="photo" data-id="${id}" style="gap:8px">${I.photo}Ajouter une photo</button>`}${r.description ? `<p style="margin-top:12px;white-space:pre-line">${esc(r.description)}</p>` : ''}</div>
 ${faits.length ? `<dl class="faits" style="grid-template-columns:repeat(${faits.length},minmax(0,1fr))">${faits.map(([a, b]) => `<div><dt>${a}</dt><dd>${esc(b)}</dd></div>`).join('')}</dl>` : ''}
 <div class="pad pile" style="padding-top:24px">${r.etapes.length ? `<a class="b p" href="#/cuisine/${id}">Commencer à cuisiner</a>` : ''}<div class="duo"><button class="b" data-a="prepare" data-id="${id}">Je l’ai préparée</button>${r.archive ? `<button class="b" data-a="desarchive" data-id="${id}">Désarchiver</button>` : `<button class="b" data-a="choisir" data-id="${id}">${c ? 'Choisie' + (c > 1 ? ' ' + c + ' fois' : '') : 'Sélectionner'}</button>`}</div></div>
-<section class="sec"><div class="ligne" style="flex-wrap:wrap"><h2>Ingrédients</h2>${r.ingredients.length ? pas(pers(p), 'portMoins', 'portPlus', `data-id="${id}"`) : ''}</div>${r.ingredients.length ? `<ul style="margin-top:8px">${r.ingredients.map((i) => `<li class="rang" style="min-height:50px"><span class="g nomplat">${esc(i.nom)}</span><span class="fort">${esc(M.fmtQ(i.q == null ? null : i.q * f, i.u))}</span></li>`).join('')}</ul>${p !== r.portions ? `<p class="doux petit" style="margin-top:10px">Recette prévue pour ${pers(r.portions)}, quantités recalculées.</p>` : ''}` : `<p class="doux" style="margin:8px 0 14px">Ajoutez les ingrédients pour créer vos listes de courses.</p><a class="b" href="#/editer/${id}">Compléter la recette</a>`}</section>
+<section class="sec"><div class="ligne" style="flex-wrap:wrap"><h2>Ingrédients</h2>${r.ingredients.length ? pas(pers(p), 'portMoins', 'portPlus', `data-id="${id}"`) : ''}</div>${r.ingredients.length ? `<ul style="margin-top:8px">${r.ingredients.map((i) => `<li class="rang" style="min-height:50px"><span class="g nomplat">${esc(i.nom)}</span><span class="fort">${esc(M.fmtQ(i.q == null ? null : i.q * f, i.u))}</span></li>`).join('')}</ul>${p !== r.portions ? `<p class="doux petit" style="margin-top:10px">Recette prévue pour ${pers(r.portions)}, quantités recalculées.</p>` : ''}<button class="b" style="margin-top:16px" data-a="ingredients" data-id="${id}">Modifier les ingrédients</button>` : `<p class="doux" style="margin:8px 0 14px">Collez toute la liste d'un coup, un ingrédient par ligne.</p><button class="b" data-a="ingredients" data-id="${id}">Ajouter les ingrédients</button>`}</section>
 ${r.etapes.length ? `<section class="sec"><div class="ligne"><h2>Préparation</h2><button class="lien" data-a="etapes" data-id="${id}">Modifier</button></div><ol>${r.etapes.map((e, i) => `<li class="etape"><span class="t">${i + 1}</span><p class="nomplat">${esc(e)}</p></li>`).join('')}</ol></section>` : `<section class="sec"><h2>Préparation</h2><p class="doux" style="margin:8px 0 14px">Collez toute la recette d'un coup, une étape par ligne.</p><button class="b" data-a="etapes" data-id="${id}">Ajouter les étapes</button></section>`}
 ${blocMedias(r)}
 <section class="sec"><h2>Ma note</h2>${etoiles(r.note, 'noteFiche').replaceAll('data-a="noteFiche"', `data-a="noteFiche" data-id="${id}"`)}<label class="coche" style="border:0"><input type="checkbox" data-c="famille" data-id="${id}" ${r.famille ? 'checked' : ''}>Préféré de la famille</label>${r.notes ? `<p style="white-space:pre-line;margin-top:6px">${esc(r.notes)}</p>` : ''}</section>
@@ -286,9 +294,10 @@ ${infos.length ? `<section class="sec"><h2>À propos</h2><dl style="margin-top:6
     const r = id === 'nouvelle' ? null : S.recipes.get(id); if (id !== 'nouvelle' && !r) return VUES.recettes();
     const br = meta('brouillon');
     if (!E || E.cle !== id) {
-      if (br && br.cle === id) E = { ...structuredClone(br), repris: true };
-      else { const b = r ? structuredClone(r) : M.normRecette({ nom: '', portions: reglage('portions') }); E = { cle: id, r: { ...b, ingredients: b.ingredients.map((i) => ({ ...i, q: i.q == null ? '' : M.fmtNombre(i.q) })) }, semaines: r ? semainesDe(id) : [] }; }
+      if (br && br.cle === id) E = { ...structuredClone(br), repris: true, modifie: true };
+      else { const b = r ? structuredClone(r) : M.normRecette({ nom: '', portions: reglage('portions') }); E = { cle: id, r: { ...b, ingredients: b.ingredients.map((i) => ({ ...i, q: i.q == null ? '' : M.fmtNombre(i.q) })) }, semaines: r ? semainesDe(id) : [], orig: r ? champsDe(r) : null, origSem: r ? semainesDe(id) : null }; }
     }
+    if (r) recale(E, r);
     const d = E.r; const ch = (t, k, x = '') => `<label class="ch"><span>${t}</span><input data-e="${k}" value="${esc(d[k] ?? '')}" ${x}></label>`; const g = (t, k, l) => `<fieldset style="border:0;padding:0;margin:18px 0 0"><legend class="leg">${t}</legend><div class="puces">${[...new Set([...l, ...d[k]])].map((x) => puce(x, d[k].includes(x), 'ePuce', k + '|' + x)).join('')}</div></fieldset>`;
     const cats = [...new Set([...recettes().map((x) => x.categorie).filter(Boolean), 'Plat en sauce', 'Plat mijoté', 'Gratin', 'Grillade', 'Soupe', 'Salade', 'Plat complet'])];
     return { nav: false, html: `${tete(r ? 'Modifier la recette' : 'Nouvelle recette', '', '', 'annule')}<form class="pad" data-form="recette" novalidate autocomplete="off">
@@ -393,6 +402,7 @@ ${vis.length ? `<div class="mosaique">${vis.map((m, i) => `<button data-a="media
 ${liens.length ? `<ul style="margin-top:8px">${liens.map((m) => { const s = M.siteDe(m.url).nom; const g = m.genre === 'video' ? 'Vidéo' : 'Recette originale'; return `<li class="rang" style="min-height:68px;gap:10px"><a class="g" style="color:inherit;display:flex;align-items:center;gap:12px;min-height:52px" href="${esc(m.url)}" target="_blank" rel="noopener noreferrer"><span class="r fond">${m.genre === 'video' ? I.lecture : I.page}</span><span style="min-width:0"><span class="nomplat" style="display:block;font-weight:500">${esc(m.titre || g)}</span><span class="doux petit" style="display:block">${esc(m.titre ? g + ' sur ' + s : s)}</span></span></a><button class="r" data-a="lien" ${x} data-v="${m.id}" aria-label="Modifier ou retirer ce lien">${I.points}</button></li>`; }).join('')}</ul>` : ''}
 ${ms.length ? '' : `<p class="doux" style="margin:8px 0 14px">Gardez ici d'autres photos, une vidéo ou le lien de la recette d'origine.</p><button class="b" data-a="mediaAjout" ${x}>${I.plus}Ajouter un contenu</button>`}</section>`;
 }
+const nbIngr = (t) => { const l = M.lireIngredients(t); const s = l.filter((i) => i.q == null).length; return l.length ? pl(l.length, 'ingrédient reconnu', 'ingrédients reconnus') + (s ? `, dont ${s} sans quantité` : '') : ''; };
 const nbEtapes = (t) => { const n = M.lireEtapes(t).length; return n ? pl(n, 'étape reconnue', 'étapes reconnues') : ''; };
 // Sans changement du texte, on garde les étapes telles quelles.
 const etapesDe = (r, texte) => (texte == null || texte === r.etapes.join('\n') ? r.etapes : M.lireEtapes(texte));
@@ -589,7 +599,7 @@ async function importe() {
 }
 
 // ================= actions =================
-let tBrouillon; const poseBrouillon = () => { clearTimeout(tBrouillon); tBrouillon = setTimeout(() => { if (E) metMeta('brouillon', { cle: E.cle, r: E.r, semaines: E.semaines }).catch(() => {}); }, 400); };
+let tBrouillon; const poseBrouillon = () => { if (E) E.modifie = true; clearTimeout(tBrouillon); tBrouillon = setTimeout(() => { if (E) metMeta('brouillon', { cle: E.cle, r: E.r, semaines: E.semaines, orig: E.orig, origSem: E.origSem }).catch(() => {}); }, 400); };
 const sansBrouillon = async () => { clearTimeout(tBrouillon); E = null; if (S.meta.has('brouillon')) await enregistre([{ t: 'meta', ote: 'brouillon' }]); };
 const bascule = (l, x) => (l.includes(x) ? l.filter((y) => y !== x) : [...l, x]);
 const metSemaine = (id, slots) => ({ t: 'weeks', met: { id: Number(id), slots } });
@@ -631,6 +641,10 @@ const A = {
     const r = S.recipes.get(d.id); const w = semainesDe(r.id); if (!await demande({ titre: 'Supprimer définitivement ?', texte: `« ${r.nom} »${M.photosDe(r).length || M.videosDe(r).length ? ', ses photos et ses vidéos seront effacées' : ' sera effacée'}${w.length ? `, et retirée de la semaine ${w.join(' et ')}` : ''}. Son historique de préparation est conservé. Cette action est irréversible. Pour la mettre de côté, préférez l'archiver.`, oui: 'Supprimer', danger: true })) return;
     const ops = [{ t: 'recipes', ote: r.id }, ...otePhotos(M.photosDe(r), r.id)]; for (const s of S.weeks.values()) if (s.slots.includes(r.id)) ops.push(metSemaine(s.id, s.slots.filter((x) => x !== r.id))); for (const s of S.selections.values()) if (s.items.some((i) => i.recipeId === r.id)) ops.push({ t: 'selections', met: { ...s, items: s.items.filter((i) => i.recipeId !== r.id) } });
     await enregistre(ops); await nettoieVideos().catch(() => {}); fermeFeuille(); va('recettes', true); dit('Recette supprimée');
+  },
+  ingredients(d) {
+    const r = S.recipes.get(d.id); const b = texteIngr.get(d.id); const t = b?.t ?? r.ingredients.map(M.ligneIngredient).join('\n');
+    ouvreFeuille('Ingrédients', `<form data-form="ingredients" data-id="${r.id}" novalidate><label class="ligne"><span>Quantités pour combien de personnes ?</span><input name="p" data-i="ingredients" inputmode="numeric" style="width:76px;text-align:center" value="${esc(b?.p ?? r.portions)}"></label><p class="doux petit" style="margin:12px 0 10px">Un ingrédient par ligne, avec sa quantité au début.</p><textarea name="t" data-i="ingredients" aria-label="Ingrédients de la recette" style="min-height:40vh" placeholder="600 g de poulet&#10;2 oignons&#10;1 c. à soupe d'huile&#10;Sel">${esc(t)}</textarea><p class="doux petit" id="nbIngr" aria-live="polite" style="margin:6px 0 14px;min-height:21px">${nbIngr(t)}</p><button class="b p">Enregistrer les ingrédients</button><button type="button" class="b nu" data-a="modifier" data-id="${r.id}">Modifier case par case</button></form>`);
   },
   etapes(d) {
     const r = S.recipes.get(d.id); const t = texteEtapes.get(d.id) ?? r.etapes.join('\n');
@@ -750,7 +764,9 @@ const A = {
 
 // ================= champs et formulaires =================
 const texteEtapes = new Map(); // texte pas encore enregistré, gardé si la fenêtre se ferme
+const texteIngr = new Map();
 const saisies = {
+  ingredients(e) { const f = e.form; texteIngr.set(f.dataset.id, { t: f.t.value, p: f.p.value }); $('#nbIngr').textContent = nbIngr(f.t.value); },
   etapes(e) { texteEtapes.set(e.form.dataset.id, e.value); $('#nbEtapesF').textContent = nbEtapes(e.value); },
   cherche(e) { F.q = e.value; $('#resultats').innerHTML = resultats(); photos($('#resultats')); },
   chercheChoix(e) { choix.q = e.value; majChoix(); },
@@ -764,6 +780,12 @@ const changes = {
 };
 const quantites = (f) => { const l = $$('[name=q]', f).map((x, i) => [x.value.trim(), $$('[name=u]', f)[i].value]); if (l.some(([v]) => v && M.parseNombre(v) == null)) { $('#errQ').hidden = false; return null; } return l.map(([v, u]) => ({ q: v ? M.parseNombre(v) : null, u })); };
 const formulaires = {
+  async ingredients(f) {
+    const r = S.recipes.get(f.dataset.id); const portions = Math.round(M.parseNombre(f.p.value) || 0); if (portions < 1 || portions > 200) { dit('Indiquez le nombre de personnes.', true); f.p.focus(); return; }
+    const ingredients = M.lireIngredients(f.t.value, r.ingredients);
+    if (!ingredients.length && r.ingredients.length && !await demande({ titre: 'Effacer tous les ingrédients ?', texte: 'La zone est vide : les ingrédients de cette recette seront supprimés.', oui: 'Effacer les ingrédients', danger: true })) return;
+    await metRecette(r, { ingredients, portions }); texteIngr.delete(r.id); delete portionsVues[r.id]; fermeFeuille(); affiche(); dit(ingredients.length ? pl(ingredients.length, 'ingrédient enregistré', 'ingrédients enregistrés') : 'Ingrédients effacés');
+  },
   async etapes(f) {
     const r = S.recipes.get(f.dataset.id); const etapes = etapesDe(r, f.t.value);
     if (!etapes.length && r.etapes.length && !await demande({ titre: 'Effacer toutes les étapes ?', texte: 'La zone est vide : les étapes de cette recette seront supprimées.', oui: 'Effacer les étapes', danger: true })) return;

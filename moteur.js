@@ -304,6 +304,14 @@ export function lireTitres(texte) {
   return res;
 }
 
+// ---------- ingrédients en texte, une ligne chacun ----------
+export const ligneIngredient = (i) => (i.q == null ? i.nom : (i.u === 'pièce' ? fmtNombre(i.q) : fmtQ(i.q, i.u)) + ' ' + i.nom);
+// Une ligne inchangée garde l'ingrédient d'origine ; une ligne corrigée garde son rayon.
+export function lireIngredients(texte, anciens = []) {
+  const reste = [...anciens]; const lignes = String(texte ?? '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean); const res = lignes.map((l) => { const k = reste.findIndex((a) => ligneIngredient(a) === l); return k < 0 ? l : reste.splice(k, 1)[0]; });
+  return res.map((x) => { if (typeof x !== 'string') return x; const n = parseIngredient(x); if (!n) return null; const a = reste.find((y) => cleNom(y.nom) === cleNom(n.nom)); return a ? { ...n, rayon: a.rayon } : n; }).filter(Boolean);
+}
+
 // ---------- étapes collées : une ligne = une étape ----------
 const NUMERO = /^(?:(?:étape|etape)\s*)?\d{1,2}(?:\ufe0f?\u20e3|\s*(?:[.):]|[–—-](?=\s))(?!\s*\d+\s*(?:min|h|g|cl|ml|l)\b)(?!\d))\s*/i;
 export const lireEtapes = (t) => String(t ?? '').split(/\r?\n/).map((l) => l.replace(/^[\s•*·▪–—-]+/, '').replace(NUMERO, '').replace(/^(?:étape|etape)\s*\d{1,2}\s*$/i, '').trim()).filter(Boolean);
