@@ -179,9 +179,14 @@ export function normRecette(r) {
     ingredients: (Array.isArray(r.ingredients) ? r.ingredients : txt(r.ingredients).split('\n')).map(normIngredient).filter(Boolean),
     etapes: (Array.isArray(r.etapes) ? r.etapes : txt(r.etapes).split('\n')).map((e) => txt(e).trim()).filter(Boolean),
     notes: txt(r.notes), note: n >= 1 && n <= 5 ? n : null, favori: !!r.favori, famille: !!r.famille, archive: !!r.archive,
-    photoId: r.photoId ? txt(r.photoId) : null, medias: (Array.isArray(r.medias) ? r.medias : []).map(normMedia).filter(Boolean), creeLe: Number(r.creeLe) || Date.now(), modifieLe: Number(r.modifieLe) || Date.now(),
+    photoId: r.photoId ? txt(r.photoId) : null, genre: r.genre === 'accompagnement' ? 'accompagnement' : 'plat', garnitures: r.genre === 'accompagnement' ? [] : [...new Set((Array.isArray(r.garnitures) ? r.garnitures : []).map(txt).filter(Boolean))], medias: (Array.isArray(r.medias) ? r.medias : []).map(normMedia).filter(Boolean), creeLe: Number(r.creeLe) || Date.now(), modifieLe: Number(r.modifieLe) || Date.now(),
   };
 }
+export const estAccompagnement = (r) => r.genre === 'accompagnement';
+// Accompagnements d'un repas : ceux choisis pour ce repas, sinon ceux de la fiche du plat.
+export const garnituresDe = (item, recette) => (Array.isArray(item?.garnitures) ? item.garnitures : recette?.garnitures) || [];
+// « Poulet frit + riz + lentilles » suggère Riz et Lentilles.
+export const garnituresDuTitre = (nom) => nom.split(/\s\+\s/).slice(1).map((x) => maj(x.trim())).filter(Boolean);
 export const duree = (r) => (r.prep == null && r.cuisson == null ? null : (r.prep || 0) + (r.cuisson || 0));
 export const fmtDuree = (m) => (m == null ? '' : m < 60 ? m + ' min' : Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + String(m % 60).padStart(2, '0') : ''));
 
@@ -358,18 +363,18 @@ export async function litZip(z) {
 }
 
 // ---------- format de sauvegarde ----------
-export const FORMAT = 'mes-petits-plats'; export const VERSION_DONNEES = 2;
+export const FORMAT = 'mes-petits-plats'; export const VERSION_DONNEES = 3;
 const tab = (v) => (Array.isArray(v) ? v.filter((x) => x && typeof x === 'object') : []);
 const qsOk = (v) => tab(v).map((x) => ({ q: parseNombre(x.q), u: txt(x.u) })).filter((x) => x.q != null);
 export function verifieSauvegarde(j) {
   if (!j || j.format !== FORMAT || !j.donnees) throw new Error("Ce fichier n'est pas une sauvegarde de Sterehi.");
   if (j.version > VERSION_DONNEES) throw new Error("Cette sauvegarde vient d'une version plus récente. Mettez d'abord l'application à jour.");
-  const d = j.donnees; const recipes = tab(d.recipes).map(normRecette).filter((r) => r.nom); const ids = new Set(recipes.map((r) => r.id));
+  const d = j.donnees; const recipes = tab(d.recipes).map(normRecette).filter((r) => r.nom); const ids = new Set(recipes.map((r) => r.id)); const acc = new Set(recipes.filter(estAccompagnement).map((r) => r.id)); recipes.forEach((r) => { r.garnitures = r.garnitures.filter((x) => acc.has(x)); });
   const weeks = [1, 2, 3, 4].map((id) => ({ id, slots: ((tab(d.weeks).find((w) => w.id === id) || {}).slots || []).map(txt).filter((x) => ids.has(x)) }));
   const port = (v) => Math.max(1, entier(v) || 4);
   return {
     recipes, weeks,
-    selections: tab(d.selections).map((s) => ({ id: txt(s.id) || uid(), nom: txt(s.nom), creeLe: Number(s.creeLe) || Date.now(), modifieLe: Number(s.modifieLe) || Date.now(), items: tab(s.items).filter((i) => ids.has(txt(i.recipeId))).map((i) => ({ uid: txt(i.uid) || uid(), recipeId: txt(i.recipeId), portions: port(i.portions) })) })),
+    selections: tab(d.selections).map((s) => ({ id: txt(s.id) || uid(), nom: txt(s.nom), creeLe: Number(s.creeLe) || Date.now(), modifieLe: Number(s.modifieLe) || Date.now(), items: tab(s.items).filter((i) => ids.has(txt(i.recipeId))).map((i) => ({ uid: txt(i.uid) || uid(), recipeId: txt(i.recipeId), portions: port(i.portions), ...(Array.isArray(i.garnitures) ? { garnitures: i.garnitures.map(txt).filter((x) => acc.has(x)) } : {}) })) })),
     history: tab(d.history).filter((h) => dateValide(txt(h.date))).map((h) => ({ id: txt(h.id) || uid(), recipeId: txt(h.recipeId), nom: txt(h.nom), proteine: txt(h.proteine), accompagnements: liste(h.accompagnements), date: h.date, portions: port(h.portions), note: h.note >= 1 && h.note <= 5 ? Math.round(h.note) : null, commentaire: txt(h.commentaire), creeLe: Number(h.creeLe) || 0 })),
     lists: tab(d.lists).map((l) => ({ id: txt(l.id) || uid(), nom: txt(l.nom), selectionId: l.selectionId ? txt(l.selectionId) : null, gardeVu: !!l.gardeVu, creeLe: Number(l.creeLe) || Date.now(), items: tab(l.items).map((a) => ({ id: txt(a.id) || uid(), cle: txt(a.cle) || cleNom(a.nom), nom: txt(a.nom), rayon: RAYONS.includes(a.rayon) ? a.rayon : 'Autres', qs: qsOk(a.qs), sansQ: !!a.sansQ, pour: liste(Array.isArray(a.pour) ? a.pour : []), ok: !!a.ok, manuel: !!a.manuel, maison: !!a.maison, deduit: a.deduit ? qsOk(a.deduit) : null })) })),
     pantry: tab(d.pantry).filter((p) => txt(p.nom).trim()).map((p) => ({ id: txt(p.id) || uid(), nom: txt(p.nom).trim(), q: parseNombre(p.q), u: txt(p.u), rayon: RAYONS.includes(p.rayon) ? p.rayon : 'Autres', peremption: dateValide(txt(p.peremption)) ? p.peremption : null })),
