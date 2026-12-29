@@ -14,6 +14,7 @@ let stats = new Map();
 const recettes = () => [...S.recipes.values()].filter((r) => !r.archive).sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
 const meta = (id, d) => (S.meta.has(id) ? S.meta.get(id).v : d);
 const reglage = (k) => ({ prenom: '', delai: 45, rapide: 30, portions: 4, exclus: 'porc, poivron', ...meta('reglages', {}) }[k]);
+const LOURDS = new Set(['photos', 'videos']); // jamais chargés en mémoire d'un bloc
 const LOCAUX = new Set(['derniereSauvegarde', 'modifieLe', 'brouillon', 'cuisine', 'installVu', 'rappelVu']); // réglages propres à cet iPhone
 
 class NonEnregistre extends Error {}
@@ -25,7 +26,7 @@ async function enregistre(ops) {
     console.error(e);
     throw new NonEnregistre(e?.name === 'QuotaExceededError' ? "Rien n'a été enregistré : l'iPhone manque de place." : "Rien n'a été enregistré. Fermez l'application, rouvrez-la et réessayez.");
   }
-  for (const o of tout) { if (o.t === 'photos') continue; if (o.vide) S[o.t].clear(); else if (o.met) S[o.t].set(o.met.id, o.met); else S[o.t].delete(o.ote); }
+  for (const o of tout) { if (LOURDS.has(o.t)) continue; if (o.vide) S[o.t].clear(); else if (o.met) S[o.t].set(o.met.id, o.met); else S[o.t].delete(o.ote); }
   if (tout.some((o) => o.t === 'history')) stats = M.statistiques(S.history.values());
 }
 const metMeta = (id, v) => enregistre([{ t: 'meta', met: { id, v } }]);
@@ -64,7 +65,7 @@ const ETOILE = '<path d="M12 4l2.500 5.200l5.500 .8l-4 4l1 5.700l-5 -2.700l-5 2.
 const I = {
   x: ic('<path d="M6 6l12 12M18 6L6 18"/>', 20), plus: ic('<path d="M12 5v14M5 12h14"/>'), moins: ic('<path d="M5 12h14"/>'), retour: ic('<path d="M15 5l-7 7l7 7"/>'), suite: ic('<path d="M9 5l7 7l-7 7"/>'),
   points: ic('<path d="M5 12h.01M12 12h.01M19 12h.01"/>', 24, 'none', 3), poignee: ic('<path d="M5 9h14M5 15h14"/>'), coeur: ic(COEUR), coeurPlein: ic(COEUR, 22, 'currentColor'), loupe: ic('<circle cx="11" cy="11" r="6.500"/><path d="M16 16l4 4"/>'),
-  menu: ic('<path d="M4 8h16M4 16h10"/>'), photo: ic('<path d="M4 8h3l2 -3h6l2 3h3v11h-16Z"/><circle cx="12" cy="13" r="3.500"/>'),
+  menu: ic('<path d="M4 8h16M4 16h10"/>'), lecture: ic('<path d="M8 5.500v13l10.500 -6.500Z"/>', 20, 'currentColor'), film: ic('<rect x="3" y="6" width="12" height="12" rx="2"/><path d="M15 11l6 -3.500v9l-6 -3.500"/>', 30), page: ic('<path d="M6 3h8l4 4v14h-12ZM14 3v4h4M9 12h6M9 16h6"/>', 20), photo: ic('<path d="M4 8h3l2 -3h6l2 3h3v11h-16Z"/><circle cx="12" cy="13" r="3.500"/>'),
 };
 const DESSIN = {
   poisson: '<path d="M18 2L33 -10C29 -2 29 6 33 14Z" fill="#B9676C"/><path d="M-28 2C-17 -15 9 -15 22 2C9 17 -17 17 -28 2Z" fill="#D98F8C"/><path d="M-12 -9C-7 -2 -7 6 -12 12M-1 -5c3 4 3 10 0 14M8 -4c2 3 2 8 0 11" fill="none" stroke="#FBE9E6" stroke-width="1.3" stroke-linecap="round"/><circle cx="-19" r="1.7" fill="#6B1F33"/><path d="M-20 -21c6 -5 13 -6 20 -4M-14 -24l-1 -5M-7 -26l1 -5M-10 -25l3 4" fill="none" stroke="#8C9A78" stroke-width="1.8" stroke-linecap="round"/>',
@@ -108,10 +109,53 @@ async function preparePhoto(blob) {
     return { id: M.uid(), data: await reduit(i, 1600, 0.84), mini: await reduit(i, 440, 0.8) };
   } catch { throw new NonEnregistre("Cette image n'a pas pu être lue. Essayez-en une autre."); } finally { URL.revokeObjectURL(u); }
 }
-function choisitFichier(accept) {
+function choisitFichier(accept, plusieurs = false) {
   occupe = false; // le sélecteur d'iOS ne signale pas toujours une annulation
-  return new Promise((ok) => { const i = document.createElement('input'); i.type = 'file'; i.accept = accept; i.style.display = 'none'; i.onchange = () => { ok(i.files[0] || null); i.remove(); }; i.oncancel = () => { ok(null); i.remove(); }; document.body.append(i); i.click(); });
+  return new Promise((ok) => { const i = document.createElement('input'); i.type = 'file'; i.accept = accept; i.multiple = plusieurs; i.style.display = 'none'; i.onchange = () => { occupe = true; ok(plusieurs ? [...i.files] : i.files[0] || null); i.remove(); }; i.oncancel = () => { ok(null); i.remove(); }; document.body.append(i); i.click(); });
 }
+
+// ================= vidéos =================
+// Rangées à part, en morceaux de 4 Mo : elles n'alourdissent ni l'ouverture ni les recettes.
+const PART = 4 * 1048576; const VIDEO_MAX = 150 * 1048576; const enCours = new Set();
+const cleV = (id, i) => id + ':' + String(i).padStart(5, '0');
+const mo = (n) => M.fmtNombre(Math.max(0.1, Math.round(n / 104857.6) / 10)) + ' Mo';
+const toutesVideos = () => { const m = new Map(); for (const r of S.recipes.values()) for (const v of M.videosDe(r)) m.set(v.videoId, v); return [...m.values()]; };
+const poidsVideos = () => toutesVideos().reduce((t, v) => t + v.taille, 0);
+async function litVideo(v) {
+  const n = Math.ceil(v.taille / PART); const l = [];
+  for (let i = 0; i < n; i++) { const p = await DB.lit('videos', cleV(v.videoId, i)); if (!p) return null; l.push(p.data); }
+  const b = new Blob(l, { type: v.mime }); return n && b.size === v.taille ? b : null;
+}
+async function ecritVideo(id, b, suivi = () => {}) {
+  enCours.add(id); const n = Math.ceil(b.size / PART);
+  try {
+    for (let i = 0; i < n; i++) { const data = await b.slice(i * PART, (i + 1) * PART).arrayBuffer(); await DB.ecrit([{ t: 'videos', met: { id: cleV(id, i), data } }]); suivi(Math.round((i + 1) / n * 100)); }
+    let t = 0; for (let i = 0; i < n; i++) t += (await DB.lit('videos', cleV(id, i)))?.data.byteLength || 0;
+    if (t !== b.size) throw new Error('taille');
+  } catch (e) {
+    console.error(e); enCours.delete(id); await nettoieVideos().catch(() => {});
+    throw new NonEnregistre(e?.name === 'QuotaExceededError' ? "La vidéo n'a pas été ajoutée : l'iPhone manque de place." : "La vidéo n'a pas été enregistrée correctement. Rien n'a changé, réessayez.");
+  }
+}
+// Efface seulement les morceaux de vidéo qu'aucune recette n'utilise.
+async function nettoieVideos() {
+  const utiles = new Set(toutesVideos().map((v) => v.videoId)); const l = (await DB.litCles('videos')).filter((k) => { const id = k.split(':')[0]; return !utiles.has(id) && !enCours.has(id); });
+  if (l.length) await DB.ecrit(l.map((k) => ({ t: 'videos', ote: k })));
+}
+// Lit la durée et fabrique une vignette. Sans réponse de l'iPhone, la vidéo est gardée sans vignette.
+function examineVideo(f) {
+  return new Promise((ok) => {
+    const u = URL.createObjectURL(f); const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; let fini = false; let duree = 0;
+    const fin = (x) => { if (fini) return; fini = true; clearTimeout(t); v.pause(); v.removeAttribute('src'); v.load(); URL.revokeObjectURL(u); ok({ duree, vignette: null, ...x }); };
+    const t = setTimeout(() => fin({}), 8000); v.onerror = () => fin({ illisible: true });
+    v.onloadedmetadata = () => { duree = Number.isFinite(v.duration) ? v.duration : 0; };
+    v.onloadeddata = () => { v.onseeked = async () => { try { const f2 = Math.min(1, 440 / Math.max(v.videoWidth, v.videoHeight)); const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(v.videoWidth * f2)); c.height = Math.max(1, Math.round(v.videoHeight * f2)); c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); const b = await new Promise((r) => { c.toBlob(r, 'image/jpeg', 0.8); }); const a = b && await b.arrayBuffer(); fin({ vignette: a ? { id: M.uid(), data: a, mini: a } : null }); } catch { fin({}); } }; v.currentTime = Math.min(1, (duree || 1) / 3); };
+    v.src = u; v.load(); v.play().then(() => v.pause()).catch(() => {});
+  });
+}
+const fmtTemps = (s) => { s = Math.round(s); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+// Images à effacer quand des contenus quittent une recette, sauf si une autre recette s'en sert.
+const otePhotos = (ids, sauf) => { const u = new Set([...S.recipes.values()].filter((r) => r.id !== sauf).flatMap(M.photosDe)); return ids.filter((id) => id && !u.has(id)).map((id) => ({ t: 'photos', ote: id })); };
 
 // ================= navigation =================
 history.scrollRestoration = 'manual';
@@ -230,6 +274,7 @@ ${faits.length ? `<dl class="faits" style="grid-template-columns:repeat(${faits.
 <div class="pad pile" style="padding-top:24px">${r.etapes.length ? `<a class="b p" href="#/cuisine/${id}">Commencer à cuisiner</a>` : ''}<div class="duo"><button class="b" data-a="prepare" data-id="${id}">Je l’ai préparée</button>${r.archive ? `<button class="b" data-a="desarchive" data-id="${id}">Désarchiver</button>` : `<button class="b" data-a="choisir" data-id="${id}">${c ? 'Choisie' + (c > 1 ? ' ' + c + ' fois' : '') : 'Sélectionner'}</button>`}</div></div>
 <section class="sec"><div class="ligne" style="flex-wrap:wrap"><h2>Ingrédients</h2>${r.ingredients.length ? pas(pers(p), 'portMoins', 'portPlus', `data-id="${id}"`) : ''}</div>${r.ingredients.length ? `<ul style="margin-top:8px">${r.ingredients.map((i) => `<li class="rang" style="min-height:50px"><span class="g nomplat">${esc(i.nom)}</span><span class="fort">${esc(M.fmtQ(i.q == null ? null : i.q * f, i.u))}</span></li>`).join('')}</ul>${p !== r.portions ? `<p class="doux petit" style="margin-top:10px">Recette prévue pour ${pers(r.portions)}, quantités recalculées.</p>` : ''}` : `<p class="doux" style="margin:8px 0 14px">Ajoutez les ingrédients pour créer vos listes de courses.</p><a class="b" href="#/editer/${id}">Compléter la recette</a>`}</section>
 ${r.etapes.length ? `<section class="sec"><h2>Préparation</h2><ol>${r.etapes.map((e, i) => `<li class="etape"><span class="t">${i + 1}</span><p class="nomplat">${esc(e)}</p></li>`).join('')}</ol></section>` : ''}
+${blocMedias(r)}
 <section class="sec"><h2>Ma note</h2>${etoiles(r.note, 'noteFiche').replaceAll('data-a="noteFiche"', `data-a="noteFiche" data-id="${id}"`)}<label class="coche" style="border:0"><input type="checkbox" data-c="famille" data-id="${id}" ${r.famille ? 'checked' : ''}>Préféré de la famille</label>${r.notes ? `<p style="white-space:pre-line;margin-top:6px">${esc(r.notes)}</p>` : ''}</section>
 ${com.length ? `<section class="sec"><h2>Mes dégustations</h2><ul>${com.map((h) => `<li class="rang"><span class="g"><span>${esc(h.commentaire || 'Sans commentaire')}</span><span class="doux petit">${jourLong(h.date)}</span></span>${h.note ? `<b>${h.note}/5</b>` : ''}</li>`).join('')}</ul></section>` : ''}
 ${infos.length ? `<section class="sec"><h2>À propos</h2><dl style="margin-top:6px">${infos.map(([a, b]) => `<div class="rang" style="min-height:48px"><dt class="doux">${a}</dt><dd class="g" style="text-align:right;font-weight:500">${esc(b)}</dd></div>`).join('')}</dl></section>` : ''}` };
@@ -330,7 +375,7 @@ ${hs.length ? `<section class="sec"><h2>Repas préparés par mois</h2>${barres(m
 
   sauvegarde() {
     const s = meta('derniereSauvegarde', 0); const depuis = meta('modifieLe', 0) > s;
-    return { html: `${tete('Sauvegarde', s ? `Dernière copie confirmée : ${jourRel(M.isoJour(new Date(s))).toLowerCase()}` : 'Aucune copie confirmée pour le moment', '', 'menu')}<section class="pad" style="padding-top:24px"><p>Vos données vivent uniquement dans cette application, sur cet iPhone. Rangez régulièrement une copie dans iCloud Drive, avec l'app Fichiers.</p>${s && depuis ? '<p class="fort" style="margin-top:10px">Votre carnet a changé depuis cette copie.</p>' : ''}<div class="pile" style="margin-top:18px"><button class="b p" data-a="zip">Sauvegarde complète avec photos (ZIP)</button><button class="b" data-a="json">Données seules, sans photos (JSON)</button></div></section>
+    return { html: `${tete('Sauvegarde', s ? `Dernière copie confirmée : ${jourRel(M.isoJour(new Date(s))).toLowerCase()}` : 'Aucune copie confirmée pour le moment', '', 'menu')}<section class="pad" style="padding-top:24px"><p>Vos données vivent uniquement dans cette application, sur cet iPhone. Rangez régulièrement une copie dans iCloud Drive, avec l'app Fichiers.</p>${s && depuis ? '<p class="fort" style="margin-top:10px">Votre carnet a changé depuis cette copie.</p>' : ''}<div class="pile" style="margin-top:18px">${toutesVideos().length ? `<button class="b p" data-a="zipVideos">Tout, avec photos et vidéos (${mo(poidsVideos())} de vidéos)</button><button class="b" data-a="zip">Avec photos, sans les vidéos (ZIP)</button>` : '<button class="b p" data-a="zip">Sauvegarde complète avec photos (ZIP)</button>'}<button class="b" data-a="json">Données seules, sans photos (JSON)</button></div></section>
 <section class="sec"><h2>Restaurer</h2><p class="doux" style="margin:6px 0 14px">Choisissez une sauvegarde ZIP ou JSON. Vous verrez son contenu avant de confirmer.</p><button class="b" data-a="restaure">Ouvrir une sauvegarde</button></section>
 <section class="sec"><h2>Ce qui peut effacer vos données</h2><ul class="pile" style="margin-top:10px"><li>Supprimer l'icône de l'application de l'écran d'accueil.</li><li>Effacer les données de sites web dans les réglages de Safari.</li><li>Perdre, casser ou réinitialiser l'iPhone.</li></ul><p id="infos" class="doux" style="margin-top:14px"></p></section><section class="sec"><h2>Repartir de zéro</h2><button class="b nu" style="color:#9B1C1C" data-a="toutEffacer">Effacer tout le carnet</button></section>` };
   },
@@ -339,6 +384,13 @@ ${hs.length ? `<section class="sec"><h2>Repas préparés par mois</h2>${barres(m
     return { html: `${tete('Importer des recettes', 'Vos intitulés sont gardés tels quels', '', 'recettes')}<section class="pad" style="padding-top:24px"><h2>Coller mes titres</h2><p class="doux" style="margin:6px 0 12px">Un plat par ligne. Écrivez « Semaine 1 », « Semaine 2 »… au-dessus de chaque groupe pour les ranger.</p><textarea id="titres" style="min-height:220px" aria-label="Titres des recettes" placeholder="Semaine 1&#10;Nom du plat&#10;Nom du plat&#10;&#10;Semaine 2&#10;Nom du plat"></textarea><button class="b p" style="margin-top:12px" data-a="lireTitres">Vérifier avant d'importer</button></section><section class="sec"><h2>Ouvrir un fichier de recettes</h2><p class="doux" style="margin:6px 0 12px">Un fichier JSON ou ZIP préparé pour vous, avec ingrédients, étapes et photos. Vos favoris, notes et photos déjà présents ne sont pas remplacés.</p><button class="b" data-a="fichierRecettes">Choisir le fichier</button></section>` };
   },
 };
+function blocMedias(r) {
+  const ms = r.medias || []; const vis = ms.filter((m) => m.type !== 'lien'); const liens = ms.filter((m) => m.type === 'lien'); const x = `data-id="${r.id}"`;
+  return `<section class="sec" id="medias"><div class="ligne"><h2>Photos et vidéos</h2>${ms.length ? `<button class="lien" data-a="mediaAjout" ${x}>Ajouter</button>` : ''}</div>
+${vis.length ? `<div class="mosaique">${vis.map((m, i) => `<button data-a="media" ${x} data-v="${m.id}" aria-label="${m.type === 'photo' ? 'Photo' : 'Vidéo'} ${i + 1}">${m.type === 'video' ? `<span class="film">${I.film}</span>` : ''}${m.photoId ? `<img alt="" data-photo="${esc(m.photoId)}" hidden>` : ''}${m.type === 'video' ? `<span class="lecture">${I.lecture}${m.duree ? fmtTemps(m.duree) : ''}</span>` : ''}</button>`).join('')}</div>` : ''}
+${liens.length ? `<ul style="margin-top:8px">${liens.map((m) => { const s = M.siteDe(m.url).nom; const g = m.genre === 'video' ? 'Vidéo' : 'Recette originale'; return `<li class="rang" style="min-height:68px;gap:10px"><a class="g" style="color:inherit;display:flex;align-items:center;gap:12px;min-height:52px" href="${esc(m.url)}" target="_blank" rel="noopener noreferrer"><span class="r fond">${m.genre === 'video' ? I.lecture : I.page}</span><span style="min-width:0"><span class="nomplat" style="display:block;font-weight:500">${esc(m.titre || g)}</span><span class="doux petit" style="display:block">${esc(m.titre ? g + ' sur ' + s : s)}</span></span></a><button class="r" data-a="lien" ${x} data-v="${m.id}" aria-label="Modifier ou retirer ce lien">${I.points}</button></li>`; }).join('')}</ul>` : ''}
+${ms.length ? '' : `<p class="doux" style="margin:8px 0 14px">Gardez ici d'autres photos, une vidéo ou le lien de la recette d'origine.</p><button class="b" data-a="mediaAjout" ${x}>${I.plus}Ajouter un contenu</button>`}</section>`;
+}
 const nomH = (h) => S.recipes.get(h.recipeId)?.nom || h.nom || 'Recette supprimée';
 const vignette = (r) => `<a href="#/fiche/${r.id}">${assiette(r, 132)}<span class="nomplat">${esc(r.nom)}</span></a>`;
 function resultats() {
@@ -393,6 +445,18 @@ function feuilleFiltres() {
   ouvreFeuille('Filtres', `${g('Protéine', 'proteines', M.PROTEINES)}${g('Accompagnement', 'accompagnements', ['Riz', 'Pâtes', 'Pommes de terre', 'Légumes', 'Semoule'])}${g('Durée', 'durees', ['Rapides', 'Longs'])}${g('Cuisson', 'cuissons', M.CUISSONS)}${g('Historique', 'statuts', ['Favoris', 'Préférés de la famille', 'Jamais préparés', 'Préparés récemment', 'À redécouvrir'])}<div class="duo" style="margin-top:24px"><button class="b p" data-a="fermer">${n ? 'Voir ' + pl(n, 'recette') : 'Aucune recette'}</button><button class="b" data-a="sansFiltreF">Effacer</button></div>`, () => affiche());
   feuille.scrollTop = y;
 }
+function feuilleLien(rid, id) {
+  const m = S.recipes.get(rid).medias?.find((x) => x.id === id); const g = [['', 'Choisir automatiquement'], ['video', 'Une vidéo'], ['recette', 'La recette originale']];
+  ouvreFeuille(m ? 'Modifier le lien' : 'Ajouter un lien', `<form data-form="lien" data-id="${rid}" data-v="${m?.id || ''}" novalidate autocomplete="off"><label class="ch"><span>Lien (TikTok, Instagram, YouTube, site…)</span><textarea name="url" rows="2" style="min-height:76px;overflow-wrap:anywhere" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Collez le lien ici">${esc(m?.url)}</textarea></label><p class="erreur" id="errLien" hidden style="margin-top:8px">Ce texte ne contient pas de lien. Copiez l'adresse depuis l'application ou le site.</p><label class="ch"><span>Titre (facultatif)</span><input name="titre" value="${esc(m?.titre)}"></label><label class="ch"><span>C'est</span><select name="genre">${g.filter((x) => !m || x[0]).map(([v, t]) => `<option value="${v}" ${v === (m?.genre || '') ? 'selected' : ''}>${t}</option>`).join('')}</select></label><button class="b p" style="margin-top:18px">Enregistrer le lien</button></form>${m ? `<button class="b nu" style="color:#9B1C1C;margin-top:8px" data-a="medOte" data-id="${rid}" data-v="${m.id}">Retirer ce lien</button>` : '<p class="doux petit" style="margin-top:12px">Dans TikTok, Instagram ou YouTube : Partager, puis Copier le lien.</p>'}`);
+}
+let videoOuverte = null; const fermeVideo = () => { if (videoOuverte) { URL.revokeObjectURL(videoOuverte); videoOuverte = null; } };
+async function voirMedia(rid, id) {
+  const r = S.recipes.get(rid); const l = r.medias.filter((m) => m.type !== 'lien'); const i = l.findIndex((m) => m.id === id); const m = l[i]; const x = `data-id="${rid}"`; const video = m.type === 'video'; let b = null; let u = null;
+  if (video) { b = await litVideo(m).catch(() => null); if (b) u = URL.createObjectURL(b); } else u = await urlPhoto(m.photoId, true);
+  $('#feuille video')?.pause(); fermeVideo(); if (video) videoOuverte = u;
+  const nav = (n, t, ico) => (l.length > 1 ? `<button class="r fond" data-a="media" ${x} data-v="${l[(i + n + l.length) % l.length].id}" aria-label="${t}">${ico}</button>` : '');
+  ouvreFeuille(video ? 'Vidéo' : 'Photo', `<div class="grand">${!u ? `<p class="doux centre" style="padding:40px 16px">${video ? 'Cette vidéo n’est pas sur cet iPhone : elle n’était sans doute pas incluse dans la sauvegarde restaurée.' : 'Cette photo est introuvable.'}</p>` : video ? `<video controls playsinline preload="metadata" src="${u}"></video>` : `<img alt="Photo de ${esc(r.nom)}" src="${u}">`}</div><div class="ligne" style="margin:14px 0">${nav(-1, 'Précédent', I.retour)}<span class="doux petit centre" style="flex:1">${i + 1} sur ${l.length}${video ? ', ' + mo(m.taille) : ''}</span>${nav(1, 'Suivant', I.suite)}</div>${menuB([!video && u && ['Mettre en photo principale', 'medPrincipale', `${x} data-v="${m.id}"`], ['Retirer de la recette', 'medOte', `${x} data-v="${m.id}"`, 'nu']])}`, fermeVideo);
+}
 let P = null;
 function feuillePrepare(r, h = null) {
   P = h ? { ...h } : { id: null, recipeId: r.id, date: M.isoJour(), portions: portionsVues[r.id] || r.portions, note: null, commentaire: '' };
@@ -408,68 +472,71 @@ function feuilleArticle(l, a) {
 const menuB = (l) => `<div class="pile">${l.filter(Boolean).map(([t, a, d = '', c = '']) => `<button class="b ${c}" data-a="${a}" ${d}>${t}</button>`).join('')}</div>`;
 
 // ================= sauvegarde =================
-async function donneesSauvegarde(avecPhotos) {
-  const donnees = {}; for (const t of DB.TABLES) if (t !== 'photos') donnees[t] = await DB.litTout(t);
+async function donneesSauvegarde(avecPhotos, avecVideos) {
+  const donnees = {}; for (const t of DB.TABLES) if (!LOURDS.has(t)) donnees[t] = await DB.litTout(t);
   donnees.meta = donnees.meta.filter((m) => !LOCAUX.has(m.id));
-  const ids = [...new Set(donnees.recipes.map((r) => r.photoId).filter(Boolean))]; const fichiers = []; const photosJ = [];
+  const ids = [...new Set(donnees.recipes.flatMap(M.photosDe))]; const fichiers = []; const photosJ = []; const videosJ = [];
   if (avecPhotos) for (const id of ids) { const p = await DB.lit('photos', id); if (!p) continue; photosJ.push({ id, fichier: `photos/${id}.jpg` }); fichiers.push({ nom: `photos/${id}.jpg`, data: new Uint8Array(p.data) }); }
-  const j = { format: M.FORMAT, version: M.VERSION_DONNEES, exporteLe: new Date().toISOString(), compte: { recettes: donnees.recipes.length, preparations: donnees.history.length, photos: photosJ.length }, donnees, photos: photosJ };
-  return { j, fichiers, attendues: ids.length };
+  let manqueV = 0; if (avecVideos) for (const v of toutesVideos()) { const b = await litVideo(v); if (!b) { manqueV++; continue; } const nom = `videos/${v.videoId}.${v.mime.includes('quicktime') ? 'mov' : v.mime.includes('webm') ? 'webm' : 'mp4'}`; videosJ.push({ id: v.videoId, fichier: nom }); fichiers.push({ nom, data: b }); }
+  const j = { format: M.FORMAT, version: M.VERSION_DONNEES, exporteLe: new Date().toISOString(), compte: { recettes: donnees.recipes.length, preparations: donnees.history.length, photos: photosJ.length, videos: videosJ.length }, donnees, photos: photosJ, videos: videosJ };
+  return { j, fichiers, manqueP: avecPhotos ? ids.length - photosJ.length : 0, manqueV };
 }
 const nomFichier = (x) => `sterehi-${M.isoJour()}.${x}`;
 let pret = null;
-async function prepareSauvegarde(zip) {
+async function prepareSauvegarde(zip, avecVideos = false) {
+  if (avecVideos && poidsVideos() > 1000 * 1048576) throw new NonEnregistre('Vos vidéos dépassent 1000 Mo, trop pour une seule archive. Faites la sauvegarde sans vidéos : les originales restent dans votre photothèque si vous les y gardez.');
   ouvreFeuille('Préparation de la sauvegarde', '<p class="doux">Lecture et vérification en cours…</p>');
-  const instant = Date.now(); const { j, fichiers, attendues } = await donneesSauvegarde(zip); const texte = JSON.stringify(j, null, 1); let blob;
+  const instant = Date.now(); const { j, fichiers, manqueP, manqueV } = await donneesSauvegarde(zip, avecVideos); const nv = toutesVideos().length; const texte = JSON.stringify(j, null, 1); let blob;
   if (zip) {
-    if (fichiers.length !== attendues) dit(`${pl(attendues - fichiers.length, 'photo est introuvable', 'photos sont introuvables')} dans l'application.`, true);
-    blob = M.creeZip([{ nom: 'donnees.json', data: new TextEncoder().encode(texte) }, ...fichiers]);
+    if (manqueP || manqueV) dit(`${[manqueP && pl(manqueP, 'photo'), manqueV && pl(manqueV, 'vidéo')].filter(Boolean).join(' et ')} : contenu introuvable dans l'application.`, true);
+    blob = await M.creeZip([{ nom: 'donnees.json', data: new TextEncoder().encode(texte) }, ...fichiers]);
     // On relit l'archive terminée : chaque fichier est contrôlé avant d'annoncer quoi que ce soit.
-    const m = await M.litZip(new Uint8Array(await blob.arrayBuffer())); const relu = M.verifieSauvegarde(JSON.parse(new TextDecoder().decode(m.get('donnees.json'))));
+    const m = await M.litZip(blob); const relu = M.verifieSauvegarde(JSON.parse(await m.get('donnees.json').text()));
     if (relu.recipes.length !== S.recipes.size || relu.history.length !== S.history.size || m.size !== fichiers.length + 1) throw new NonEnregistre("La vérification de l'archive a échoué. Rien n'a été sauvegardé.");
   } else {
     blob = new Blob([texte], { type: 'application/json' });
     if (M.verifieSauvegarde(JSON.parse(await blob.text())).recipes.length !== S.recipes.size) throw new NonEnregistre("La vérification a échoué. Rien n'a été sauvegardé.");
   }
   pret = { f: new File([blob], nomFichier(zip ? 'zip' : 'json'), { type: blob.type }), instant, zip };
-  ouvreFeuille('Archive prête', `<p>${pl(j.compte.recettes, 'recette')}, ${pl(j.compte.preparations, 'préparation')}${zip ? ', ' + pl(j.compte.photos, 'photo') : ', sans les photos'}. Contenu relu et vérifié.</p><p class="doux petit" style="margin:8px 0 18px">${pret.f.name}, ${M.fmtNombre(Math.max(0.01, blob.size / 1048576))} Mo</p><button class="b p" data-a="partage">Enregistrer dans Fichiers</button><p class="doux petit" style="margin-top:12px">Dans le menu qui s'ouvre, choisissez « Enregistrer dans Fichiers », puis iCloud Drive.</p>`);
+  ouvreFeuille('Archive prête', `<p>${pl(j.compte.recettes, 'recette')}, ${pl(j.compte.preparations, 'préparation')}${zip ? ', ' + pl(j.compte.photos, 'photo') : ', sans les photos'}${j.compte.videos ? ', ' + pl(j.compte.videos, 'vidéo') : ''}. Contenu relu et vérifié.</p>${nv && !avecVideos ? `<p class="fort" style="margin-top:8px">${nv > 1 ? 'Vos ' + nv + ' vidéos ne sont pas incluses' : 'Votre vidéo n’est pas incluse'}.</p>` : ''}<p class="doux petit" style="margin:8px 0 18px">${pret.f.name}, ${M.fmtNombre(Math.max(0.01, blob.size / 1048576))} Mo</p><button class="b p" data-a="partage">Enregistrer dans Fichiers</button><p class="doux petit" style="margin-top:12px">Dans le menu qui s'ouvre, choisissez « Enregistrer dans Fichiers », puis iCloud Drive.</p>`);
 }
 async function partage() {
   const { f } = pret; let ok = true;
   if (navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f] }); } catch (e) { if (e.name === 'AbortError') ok = false; else telecharge(f); } } else telecharge(f);
   if (!ok) { dit("La sauvegarde n'a pas été enregistrée."); return; }
   if (await demande({ titre: 'Voyez-vous le fichier dans Fichiers ?', texte: `L'application ne peut pas le contrôler à votre place. Ouvrez Fichiers et cherchez « ${f.name} ».`, oui: 'Oui, il y est', non: 'Non, pas encore' })) {
-    if (pret.zip || ![...S.recipes.values()].some((r) => r.photoId)) await metMeta('derniereSauvegarde', pret.instant);
+    if (pret.zip || ![...S.recipes.values()].some((r) => M.photosDe(r).length)) await metMeta('derniereSauvegarde', pret.instant);
     fermeFeuille(); affiche(); dit('Sauvegarde confirmée');
   }
 }
 function telecharge(f) { const u = URL.createObjectURL(f); const a = document.createElement('a'); a.href = u; a.download = f.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 6e4); }
 async function litFichier() {
   const f = await choisitFichier('.zip,.json,application/zip,application/json'); if (!f) return null;
-  const o = new Uint8Array(await f.arrayBuffer()); let m = new Map(); let j;
+  const o = new Uint8Array(await f.slice(0, 2).arrayBuffer()); let m = new Map(); let j;
   try {
-    if (o[0] === 0x50 && o[1] === 0x4b) { m = await M.litZip(o); const k = [...m.keys()].filter((x) => x.endsWith('.json')); const n = k.find((x) => x.endsWith('donnees.json')) || k[0]; if (!n) throw new Error("L'archive ne contient pas de données."); j = JSON.parse(new TextDecoder().decode(m.get(n))); const base = n.slice(0, n.lastIndexOf('/') + 1); if (base) m = new Map([...m].map(([a, b]) => [a.startsWith(base) ? a.slice(base.length) : a, b])); } else j = JSON.parse(new TextDecoder().decode(o));
+    if (o[0] === 0x50 && o[1] === 0x4b) { m = await M.litZip(f); const k = [...m.keys()].filter((x) => x.endsWith('.json')); const n = k.find((x) => x.endsWith('donnees.json')) || k[0]; if (!n) throw new Error("L'archive ne contient pas de données."); j = JSON.parse(await m.get(n).text()); const base = n.slice(0, n.lastIndexOf('/') + 1); if (base) m = new Map([...m].map(([a, b]) => [a.startsWith(base) ? a.slice(base.length) : a, b])); } else j = JSON.parse(await f.text());
   } catch (e) { throw new NonEnregistre(e instanceof SyntaxError ? 'Ce fichier est illisible. Rien n’a été modifié.' : e.message + ' Rien n’a été modifié.'); }
   return { j, m };
 }
 async function restaure() {
   const x = await litFichier(); if (!x) return; let d; try { d = M.verifieSauvegarde(x.j); } catch (e) { throw new NonEnregistre(e.message + ' Rien n’a été modifié.'); }
-  const ph = (Array.isArray(x.j.photos) ? x.j.photos : []).filter((p) => p && x.m.has(p.fichier)); const le = new Date(x.j.exporteLe); const date = Number.isNaN(le.getTime()) ? '' : ' du ' + jourLong(M.isoJour(le));
-  if (!await demande({ titre: 'Remplacer votre carnet ?', texte: `Sauvegarde${date} : ${pl(d.recipes.length, 'recette')}, ${pl(d.history.length, 'préparation')}, ${pl(ph.length, 'photo')}.\n\n${S.recipes.size ? `Votre carnet actuel (${pl(S.recipes.size, 'recette')}, ${pl(S.history.size, 'préparation')}) sera remplacé entièrement. Si vous n'êtes pas sûre, faites d'abord une sauvegarde.` : 'Votre carnet actuel est vide.'}`, oui: 'Remplacer par cette sauvegarde', danger: S.recipes.size > 0 })) return;
+  const ph = (Array.isArray(x.j.photos) ? x.j.photos : []).filter((p) => p && x.m.has(p.fichier)); const vi = (Array.isArray(x.j.videos) ? x.j.videos : []).filter((v) => v && x.m.has(v.fichier)); const presV = new Set((await DB.litCles('videos')).map((k) => k.split(':')[0])); const perdues = new Set(d.recipes.flatMap(M.videosDe).map((v) => v.videoId).filter((id) => !presV.has(id) && !vi.some((v) => String(v.id) === id))).size; const le = new Date(x.j.exporteLe); const date = Number.isNaN(le.getTime()) ? '' : ' du ' + jourLong(M.isoJour(le));
+  if (!await demande({ titre: 'Remplacer votre carnet ?', texte: `Sauvegarde${date} : ${pl(d.recipes.length, 'recette')}, ${pl(d.history.length, 'préparation')}, ${pl(ph.length, 'photo')}${vi.length ? ', ' + pl(vi.length, 'vidéo') : ''}.${perdues ? `\n\n${perdues > 1 ? perdues + ' vidéos ne sont' : 'Une vidéo n’est'} ni dans cette sauvegarde ni sur cet iPhone. Il faudra ${perdues > 1 ? 'les' : 'la'} rajouter.` : ''}\n\n${S.recipes.size ? `Votre carnet actuel (${pl(S.recipes.size, 'recette')}, ${pl(S.history.size, 'préparation')}) sera remplacé entièrement. Si vous n'êtes pas sûre, faites d'abord une sauvegarde.` : 'Votre carnet actuel est vide.'}`, oui: 'Remplacer par cette sauvegarde', danger: S.recipes.size > 0 })) return;
   ouvreFeuille('Restauration en cours', '<p class="doux">Ne fermez pas l’application…</p>');
+  const dv = new Map(d.recipes.flatMap(M.videosDe).map((v) => [v.videoId, v])); for (const v of vi) { const id = String(v.id); if (dv.has(id) && !presV.has(id)) await ecritVideo(id, x.m.get(v.fichier)); }
   const nouvelles = []; for (const p of ph) { const q = await preparePhotoBrute(x.m.get(p.fichier)); nouvelles.push({ ...q, id: String(p.id) }); }
-  const garde = new Set(nouvelles.map((p) => p.id)); const utiles = new Set(d.recipes.map((r) => r.photoId).filter(Boolean)); const presentes = await DB.litCles('photos');
+  const garde = new Set(nouvelles.map((p) => p.id)); const utiles = new Set(d.recipes.flatMap(M.photosDe)); const presentes = await DB.litCles('photos');
   // Avec un fichier sans photos, celles qui sont déjà ici et encore utilisées restent en place.
   const ops = [...presentes.filter((id) => !utiles.has(id) && !garde.has(id)).map((id) => ({ t: 'photos', ote: id })), ...nouvelles.map((p) => ({ t: 'photos', met: p }))];
   const dispo = new Set([...garde, ...presentes]); d.recipes.forEach((r) => { if (r.photoId && !dispo.has(r.photoId)) r.photoId = null; });
   const loc = [...S.meta.values()].filter((m) => LOCAUX.has(m.id) && !['brouillon', 'cuisine'].includes(m.id));
-  for (const t of DB.TABLES) if (t !== 'photos') { ops.push({ t, vide: true }); (t === 'meta' ? [...d.meta.filter((m) => !LOCAUX.has(m.id)), ...loc] : d[t]).forEach((v) => ops.push({ t, met: v })); }
-  await enregistre(ops); [...urls.keys()].forEach((k) => oublie(k.replace(/\+$/, ''))); E = null; portionsVues = {};
+  for (const t of DB.TABLES) if (!LOURDS.has(t)) { ops.push({ t, vide: true }); (t === 'meta' ? [...d.meta.filter((m) => !LOCAUX.has(m.id)), ...loc] : d[t]).forEach((v) => ops.push({ t, met: v })); }
+  await enregistre(ops); enCours.clear(); await nettoieVideos().catch(() => {}); [...urls.keys()].forEach((k) => oublie(k.replace(/\+$/, ''))); E = null; portionsVues = {};
   const n = (await DB.litCles('recipes')).length; const np = (await DB.litCles('photos')).length; if (n !== d.recipes.length) throw new NonEnregistre('La vérification après restauration a échoué. Réessayez.');
   fermeFeuille(); va('accueil'); affiche(false); dit(`Carnet restauré : ${pl(n, 'recette')}, ${pl(np, 'photo')}`);
 }
-async function preparePhotoBrute(o) { // photo déjà réduite : on garde l'original tel quel
-  const p = await preparePhoto(new Blob([o], { type: 'image/jpeg' })); return { ...p, data: o.slice().buffer };
+async function preparePhotoBrute(b) { // photo déjà réduite : on garde l'original tel quel
+  const p = await preparePhoto(new Blob([b], { type: 'image/jpeg' })); return { ...p, data: await b.arrayBuffer() };
 }
 
 // ================= importation =================
@@ -488,9 +555,9 @@ function apercuImport(entrees, m = new Map()) {
 async function importe() {
   const { l, m } = IMP; ouvreFeuille('Importation en cours', '<p class="doux">Un instant…</p>'); const ops = []; const sem = new Map([1, 2, 3, 4].map((i) => [i, [...S.weeks.get(i).slots]])); let n = 0;
   for (const { e, sem: w, ex } of l) {
-    const d = M.devineDuTitre(e.nom); const x = M.normRecette({ ...e, id: null, photoId: null, portions: e.portions ?? (ex ? ex.portions : reglage('portions')) });
+    const d = M.devineDuTitre(e.nom); const x = M.normRecette({ ...e, id: null, photoId: null, medias: [].concat(e.liens ?? []).map((l) => ({ type: 'lien', ...(typeof l === 'string' ? { url: l } : l) })), portions: e.portions ?? (ex ? ex.portions : reglage('portions')) });
     if (!x.proteine) x.proteine = d.proteine; if (!x.accompagnements.length) x.accompagnements = d.accompagnements; if (!x.cuissons.length) x.cuissons = d.cuissons;
-    let r = x; if (ex) { r = { ...ex }; const avaitIng = ex.ingredients.length > 0; for (const k of ['description', 'prep', 'cuisson', 'difficulte', 'categorie', 'proteine', 'accompagnements', 'legumes', 'cuissons', 'ingredients', 'etapes', 'notes']) { const v = r[k]; if (v == null || v === '' || (Array.isArray(v) && !v.length)) r[k] = x[k]; } if (!avaitIng && x.ingredients.length) r.portions = x.portions; } else n++;
+    let r = x; if (ex) { r = { ...ex }; const avaitIng = ex.ingredients.length > 0; const connus = new Set((ex.medias || []).map((m) => m.url)); const neufs = x.medias.filter((m) => !connus.has(m.url)); if (neufs.length) r.medias = [...(ex.medias || []), ...neufs]; for (const k of ['description', 'prep', 'cuisson', 'difficulte', 'categorie', 'proteine', 'accompagnements', 'legumes', 'cuissons', 'ingredients', 'etapes', 'notes']) { const v = r[k]; if (v == null || v === '' || (Array.isArray(v) && !v.length)) r[k] = x[k]; } if (!avaitIng && x.ingredients.length) r.portions = x.portions; } else n++;
     if (e.photo && !r.photoId && m.has(e.photo)) { const p = await preparePhoto(new Blob([m.get(e.photo)])); ops.push({ t: 'photos', met: p }); r.photoId = p.id; }
     ops.push({ t: 'recipes', met: { ...r, modifieLe: Date.now() } }); for (const i of new Set(w)) if (!sem.get(i).includes(r.id)) sem.get(i).push(r.id);
   }
@@ -530,17 +597,51 @@ const A = {
   photo(d) { const r = S.recipes.get(d.id); if (!r.photoId) return A.photoChoix(d); const x = `data-id="${r.id}"`; ouvreFeuille('Photo du plat', menuB([['Choisir une autre photo', 'photoChoix', x, 'p'], ['Retirer la photo', 'photoOte', x]])); },
   async photoChoix(d) {
     const f = await choisitFichier('image/*'); if (!f) return; dit('Préparation de la photo…'); const p = await preparePhoto(f); const r = S.recipes.get(d.id);
-    await enregistre([{ t: 'photos', met: p }, ...(r.photoId ? [{ t: 'photos', ote: r.photoId }] : []), { t: 'recipes', met: { ...r, photoId: p.id, modifieLe: Date.now() } }]);
+    await enregistre([{ t: 'photos', met: p }, ...otePhotos([r.photoId], r.id), { t: 'recipes', met: { ...r, photoId: p.id, modifieLe: Date.now() } }]);
     const relu = await DB.lit('photos', p.id); if (relu?.data.byteLength !== p.data.byteLength) throw new NonEnregistre("La photo n'a pas été enregistrée correctement. Réessayez."); if (r.photoId) oublie(r.photoId); fermeFeuille(); affiche(); dit('Photo enregistrée');
   },
-  async photoOte(d) { const r = S.recipes.get(d.id); if (!await demande({ titre: 'Retirer cette photo ?', texte: 'Elle sera effacée de l’application. L’original reste dans votre photothèque.', oui: 'Retirer la photo', danger: true })) return; await enregistre([{ t: 'photos', ote: r.photoId }, { t: 'recipes', met: { ...r, photoId: null, modifieLe: Date.now() } }]); oublie(r.photoId); fermeFeuille(); affiche(); },
+  async photoOte(d) { const r = S.recipes.get(d.id); if (!await demande({ titre: 'Retirer cette photo ?', texte: 'Elle sera effacée de l’application. L’original reste dans votre photothèque.', oui: 'Retirer la photo', danger: true })) return; await enregistre([...otePhotos([r.photoId], r.id), { t: 'recipes', met: { ...r, photoId: null, modifieLe: Date.now() } }]); oublie(r.photoId); fermeFeuille(); affiche(); },
   async duplique(d) { const r = S.recipes.get(d.id); const n = { ...structuredClone(r), id: M.uid(), nom: r.nom + ' (copie)', favori: false, famille: false, note: null, archive: false, creeLe: Date.now(), modifieLe: Date.now() }; const ops = []; if (r.photoId) { const p = await DB.lit('photos', r.photoId); if (p) { n.photoId = M.uid(); ops.push({ t: 'photos', met: { ...p, id: n.photoId } }); } else n.photoId = null; } await enregistre([...ops, { t: 'recipes', met: n }]); fermeFeuille(); va('fiche/' + n.id); dit('Copie créée'); },
   async archive(d) { const r = S.recipes.get(d.id); if (!await demande({ titre: 'Archiver cette recette ?', texte: `« ${r.nom} » quittera le catalogue et les suggestions. Vous pourrez la récupérer à tout moment dans Menu, Recettes archivées.`, oui: 'Archiver' })) return; await metRecette(r, { archive: true }); fermeFeuille(); affiche(); dit('Recette archivée'); },
   async desarchive(d) { await metRecette(S.recipes.get(d.id), { archive: false }); fermeFeuille(); affiche(); dit('Recette de retour dans le catalogue'); },
   async supprime(d) {
-    const r = S.recipes.get(d.id); const w = semainesDe(r.id); if (!await demande({ titre: 'Supprimer définitivement ?', texte: `« ${r.nom} »${r.photoId ? ' et sa photo seront effacées' : ' sera effacée'}${w.length ? `, et retirée de la semaine ${w.join(' et ')}` : ''}. Son historique de préparation est conservé. Cette action est irréversible. Pour la mettre de côté, préférez l'archiver.`, oui: 'Supprimer', danger: true })) return;
-    const ops = [{ t: 'recipes', ote: r.id }]; if (r.photoId) ops.push({ t: 'photos', ote: r.photoId }); for (const s of S.weeks.values()) if (s.slots.includes(r.id)) ops.push(metSemaine(s.id, s.slots.filter((x) => x !== r.id))); for (const s of S.selections.values()) if (s.items.some((i) => i.recipeId === r.id)) ops.push({ t: 'selections', met: { ...s, items: s.items.filter((i) => i.recipeId !== r.id) } });
-    await enregistre(ops); fermeFeuille(); va('recettes', true); dit('Recette supprimée');
+    const r = S.recipes.get(d.id); const w = semainesDe(r.id); if (!await demande({ titre: 'Supprimer définitivement ?', texte: `« ${r.nom} »${M.photosDe(r).length || M.videosDe(r).length ? ', ses photos et ses vidéos seront effacées' : ' sera effacée'}${w.length ? `, et retirée de la semaine ${w.join(' et ')}` : ''}. Son historique de préparation est conservé. Cette action est irréversible. Pour la mettre de côté, préférez l'archiver.`, oui: 'Supprimer', danger: true })) return;
+    const ops = [{ t: 'recipes', ote: r.id }, ...otePhotos(M.photosDe(r), r.id)]; for (const s of S.weeks.values()) if (s.slots.includes(r.id)) ops.push(metSemaine(s.id, s.slots.filter((x) => x !== r.id))); for (const s of S.selections.values()) if (s.items.some((i) => i.recipeId === r.id)) ops.push({ t: 'selections', met: { ...s, items: s.items.filter((i) => i.recipeId !== r.id) } });
+    await enregistre(ops); await nettoieVideos().catch(() => {}); fermeFeuille(); va('recettes', true); dit('Recette supprimée');
+  },
+  // photos et vidéos
+  mediaAjout(d) { const x = `data-id="${d.id}"`; ouvreFeuille('Ajouter un contenu', menuB([['Des photos', 'medPhotos', x, 'p'], ['Une vidéo de l’iPhone', 'medVideo', x], ['Un lien vidéo ou recette', 'medLien', x]]) + `<p class="doux petit" style="margin-top:14px">Un lien ne prend presque pas de place. Une vidéo importée est copiée dans l'application, jusqu'à ${VIDEO_MAX / 1048576} Mo.</p>`); },
+  async medPhotos(d) {
+    const l = await choisitFichier('image/*', true); if (!l?.length) return; let n = 0; let ko = 0;
+    for (const f of l) {
+      ouvreFeuille('Ajout des photos', `<p class="doux">Photo ${n + ko + 1} sur ${l.length}…</p>`); let p; try { p = await preparePhoto(f); } catch { ko++; continue; }
+      const r = S.recipes.get(d.id); await enregistre([{ t: 'photos', met: p }, { t: 'recipes', met: { ...r, medias: [...(r.medias || []), { id: M.uid(), type: 'photo', titre: '', photoId: p.id, ajouteLe: Date.now() }], modifieLe: Date.now() } }]);
+      if ((await DB.lit('photos', p.id))?.data.byteLength !== p.data.byteLength) throw new NonEnregistre("Une photo n'a pas été enregistrée correctement. Réessayez."); n++;
+    }
+    fermeFeuille(); affiche(); dit([n && pl(n, 'photo ajoutée', 'photos ajoutées'), ko && pl(ko, 'image illisible', 'images illisibles')].filter(Boolean).join(', '), !n);
+  },
+  async medVideo(d) {
+    const f = await choisitFichier('video/*'); if (!f) return;
+    if (f.size > VIDEO_MAX) { await demande({ titre: 'Cette vidéo est trop lourde', texte: `Elle fait ${mo(f.size)}, la limite est de ${VIDEO_MAX / 1048576} Mo. Raccourcissez-la dans l'app Photos, ou ajoutez plutôt un lien.`, oui: 'D’accord', non: '' }); return; }
+    const e = await navigator.storage?.estimate?.().catch(() => null); if (e?.quota && e.quota - e.usage < f.size * 1.2) throw new NonEnregistre("Il n'y a pas assez de place sur l'iPhone pour cette vidéo.");
+    if (f.size > 40 * 1048576 && !await demande({ titre: `Ajouter ${mo(f.size)} ?`, texte: `Cette vidéo sera copiée dans l'application, en plus de l'original dans votre photothèque. Vos vidéos occupent déjà ${toutesVideos().length ? mo(poidsVideos()) : '0 Mo'}.`, oui: 'Ajouter la vidéo' })) return;
+    ouvreFeuille('Ajout de la vidéo', '<p class="doux" id="suivi">Lecture de la vidéo…</p>'); const x = await examineVideo(f); if (x.illisible) throw new NonEnregistre("Cette vidéo n'a pas pu être lue. Rien n'a été ajouté.");
+    const id = M.uid(); await ecritVideo(id, f, (n) => { const s = $('#suivi'); if (s) s.textContent = `Enregistrement : ${n} %. Gardez l’application ouverte.`; });
+    const r = S.recipes.get(d.id); const m = { id: M.uid(), type: 'video', titre: '', videoId: id, photoId: x.vignette?.id || null, mime: /^video\//.test(f.type) ? f.type.split(';')[0] : 'video/mp4', taille: f.size, duree: x.duree, ajouteLe: Date.now() };
+    try { await enregistre([...(x.vignette ? [{ t: 'photos', met: x.vignette }] : []), { t: 'recipes', met: { ...r, medias: [...(r.medias || []), m], modifieLe: Date.now() } }]); } finally { enCours.delete(id); }
+    fermeFeuille(); affiche(); dit(`Vidéo enregistrée, ${mo(f.size)}`);
+  },
+  medLien: (d) => feuilleLien(d.id), lien: (d) => feuilleLien(d.id, d.v), media: (d) => voirMedia(d.id, d.v),
+  async medOte(d) {
+    const r = S.recipes.get(d.id); const m = r.medias.find((x) => x.id === d.v); const t = { photo: ['Retirer cette photo ?', 'Elle sera effacée de l’application. L’original reste dans votre photothèque si vous l’y avez gardé.'], video: ['Retirer cette vidéo ?', 'Elle sera effacée de l’application. L’original reste dans votre photothèque si vous l’y avez gardé.'], lien: ['Retirer ce lien ?', m.url] }[m.type];
+    if (!await demande({ titre: t[0], texte: t[1], oui: 'Retirer', danger: true })) return; const reste = r.medias.filter((x) => x.id !== m.id); const n = { ...r, medias: reste, modifieLe: Date.now() }; const garde = new Set(M.photosDe(n));
+    await enregistre([{ t: 'recipes', met: n }, ...otePhotos([m.photoId].filter((x) => x && !garde.has(x)), r.id)]); if (m.type === 'video') await nettoieVideos().catch(() => {}); fermeFeuille(); affiche(); dit('Retiré de la recette');
+  },
+  async medPrincipale(d) {
+    const r = S.recipes.get(d.id); const m = r.medias.find((x) => x.id === d.v); const p = await DB.lit('photos', m.photoId); if (!p) throw new NonEnregistre('Cette photo est introuvable.');
+    // L'ancienne photo principale n'est pas perdue : elle prend la place de celle-ci.
+    const medias = r.photoId ? r.medias.map((x) => (x.id === m.id ? { ...x, photoId: r.photoId } : x)) : r.medias.filter((x) => x.id !== m.id);
+    await metRecette(r, { photoId: m.photoId, medias }); fermeFeuille(); affiche(); scrollTo(0, 0); dit('Photo principale changée');
   },
   // saisie
   ePuce(d) { const [k, x] = d.v.split('|'); E.r[k] = bascule(E.r[k], x); poseBrouillon(); affiche(); }, eSemaine(d) { E.semaines = bascule(E.semaines, Number(d.v)); poseBrouillon(); affiche(); },
@@ -610,7 +711,7 @@ const A = {
   async voirIng(d) { const c = cuisine(d.id); await metCuisine({ ...c, voir: !c.voir }); affiche(); }, async etapeAv(d) { const c = cuisine(d.id); await metCuisine({ ...c, n: Math.max(0, c.n - 1) }); affiche(false); },
   async etapeAp(d) { const c = cuisine(d.id); const r = S.recipes.get(d.id); const ok = [...new Set([...c.ok, c.n])]; if (c.n + 1 < r.etapes.length) { await metCuisine({ ...c, ok, n: c.n + 1 }); affiche(false); } else { await metCuisine({ ...c, ok }); affiche(); feuillePrepare(r); } },
   // sauvegarde et import
-  zip: () => prepareSauvegarde(true), json: () => prepareSauvegarde(false), partage, restaure, importe,
+  zip: () => prepareSauvegarde(true), zipVideos: () => prepareSauvegarde(true, true), json: () => prepareSauvegarde(false), partage, restaure, importe,
   lireTitres: () => apercuImport(M.lireTitres($('#titres').value)),
   async fichierRecettes() { const x = await litFichier(); if (!x) return; if (x.j?.format === M.FORMAT) throw new NonEnregistre('Ce fichier est une sauvegarde complète. Ouvrez-la depuis Menu, Sauvegarde et restauration.'); const l = Array.isArray(x.j) ? x.j : x.j?.recettes; if (!Array.isArray(l)) throw new NonEnregistre('Ce fichier ne contient pas de liste de recettes.'); apercuImport(l.filter((r) => r && typeof r === 'object'), x.m); },
   async toutEffacer() { if (!await demande({ titre: 'Effacer tout le carnet ?', texte: `${pl(S.recipes.size, 'recette')}, photos, semaines, listes et historique seront perdus. Seule une sauvegarde enregistrée dans Fichiers permettrait de les retrouver.`, oui: 'Continuer', danger: true })) return; if (!await demande({ titre: 'Dernière confirmation', texte: 'Cette action est irréversible.', oui: 'Tout effacer définitivement', danger: true })) return; const ops = DB.TABLES.map((t) => ({ t, vide: true })); for (const i of [1, 2, 3, 4]) ops.push(metSemaine(i, [])); await enregistre(ops); E = null; va('accueil'); },
@@ -630,11 +731,17 @@ const changes = {
 };
 const quantites = (f) => { const l = $$('[name=q]', f).map((x, i) => [x.value.trim(), $$('[name=u]', f)[i].value]); if (l.some(([v]) => v && M.parseNombre(v) == null)) { $('#errQ').hidden = false; return null; } return l.map(([v, u]) => ({ q: v ? M.parseNombre(v) : null, u })); };
 const formulaires = {
+  async lien(f) {
+    const url = M.lireLien(f.url.value); if (!url) { $('#errLien').hidden = false; f.url.focus(); return; } const r = S.recipes.get(f.dataset.id); const ms = r.medias || []; const id = f.dataset.v;
+    if (ms.some((m) => m.url === url && m.id !== id)) { dit('Ce lien est déjà dans la recette.', true); return; }
+    const m = { id: id || M.uid(), type: 'lien', url, titre: f.titre.value.trim(), genre: f.genre.value || (M.siteDe(url).video ? 'video' : 'recette'), ajouteLe: ms.find((x) => x.id === id)?.ajouteLe || Date.now() };
+    await metRecette(r, { medias: id ? ms.map((x) => (x.id === id ? m : x)) : [...ms, m] }); fermeFeuille(); affiche(); dit('Lien enregistré');
+  },
   async recette() {
     const d = E.r; const mauvais = d.ingredients.find((i) => i.nom.trim() && String(i.q).trim() && M.parseNombre(i.q) == null);
     if (!d.nom.trim()) { $('#errNom').hidden = false; $('[data-e=nom]').focus(); $('[data-e=nom]').scrollIntoView({ block: 'center' }); return; }
     if (mauvais) { dit(`La quantité « ${mauvais.q} » de ${mauvais.nom} n'est pas un nombre.`, true); return; }
-    const ancien = S.recipes.get(d.id); const vivant = ancien ? { photoId: ancien.photoId, favori: ancien.favori, famille: ancien.famille, note: ancien.note, archive: ancien.archive } : {};
+    const ancien = S.recipes.get(d.id); const vivant = ancien ? { photoId: ancien.photoId, medias: ancien.medias || [], favori: ancien.favori, famille: ancien.famille, note: ancien.note, archive: ancien.archive } : {};
     const r = M.normRecette({ ...d, ...vivant, nom: d.nom.replace(/\s+/g, ' '), modifieLe: Date.now() }); const ops = [{ t: 'recipes', met: r }, { t: 'meta', ote: 'brouillon' }];
     for (const w of S.weeks.values()) { const a = w.slots.includes(r.id); const v = E.semaines.includes(w.id); if (a && !v) ops.push(metSemaine(w.id, w.slots.filter((x) => x !== r.id))); if (!a && v) ops.push(metSemaine(w.id, [...w.slots, r.id])); }
     clearTimeout(tBrouillon); const neuve = E.cle === 'nouvelle'; await enregistre(ops); E = null; delete portionsVues[r.id]; if (neuve || !profondeur) va('fiche/' + r.id, true); else history.back(); dit('Recette enregistrée');
@@ -694,7 +801,7 @@ async function horsConnexion() {
 }
 async function infos() {
   const z = $('#infos'); if (!z) return; const p = await navigator.storage?.persisted?.().catch(() => false); const e = await navigator.storage?.estimate?.().catch(() => null); const c = 'caches' in window ? (await caches.keys()).find((k) => k.startsWith('mes-petits-plats-')) : null;
-  if (!z.isConnected) return; z.textContent = [c ? 'Version ' + c.replace('mes-petits-plats-', '') + ', utilisable hors connexion.' : 'Pas encore prête pour le hors connexion.', e?.usage ? `Espace utilisé : environ ${M.fmtNombre(e.usage / 1048576)} Mo.` : '', p ? 'L’iPhone a accepté de protéger ce stockage.' : 'L’iPhone n’a pas garanti ce stockage : sauvegardez régulièrement.'].filter(Boolean).join(' ');
+  if (!z.isConnected) return; z.textContent = [c ? 'Version ' + c.replace('mes-petits-plats-', '') + ', utilisable hors connexion.' : 'Pas encore prête pour le hors connexion.', e?.usage ? `Espace utilisé : environ ${M.fmtNombre(e.usage / 1048576)} Mo${toutesVideos().length ? ', dont ' + mo(poidsVideos()) + ' de vidéos' : ''}.` : '', p ? 'L’iPhone a accepté de protéger ce stockage.' : 'L’iPhone n’a pas garanti ce stockage : sauvegardez régulièrement.'].filter(Boolean).join(' ');
 }
 new MutationObserver(infos).observe(vue, { childList: true });
 document.addEventListener('visibilitychange', veille);
@@ -702,13 +809,13 @@ DB.surRemplacement(() => location.reload());
 
 async function demarre() {
   try {
-    for (const t of DB.TABLES) if (t !== 'photos') for (const x of await DB.litTout(t)) S[t].set(x.id, x);
+    for (const t of DB.TABLES) if (!LOURDS.has(t)) for (const x of await DB.litTout(t)) S[t].set(x.id, x);
     const manque = [1, 2, 3, 4].filter((i) => !S.weeks.has(i)); if (manque.length) { await DB.ecrit(manque.map((i) => metSemaine(i, []))); manque.forEach((i) => S.weeks.set(i, { id: i, slots: [] })); }
     stats = M.statistiques(S.history.values());
   } catch (e) {
     console.error(e); vue.innerHTML = `<div class="vide" style="padding-top:30vh"><h2>Votre carnet n'a pas pu s'ouvrir</h2><p>Rien n'a été effacé. Fermez complètement l'application puis rouvrez-la. Si cela continue, redémarrez l'iPhone.</p><button class="b p">Réessayer</button></div>`; $('.vide .b')?.addEventListener('click', () => location.reload()); return;
   }
-  affiche(false); horsConnexion(); veille(); navigator.storage?.persist?.().then(infos).catch(() => {});
+  affiche(false); horsConnexion(); veille(); nettoieVideos().catch(() => {}); navigator.storage?.persist?.().then(infos).catch(() => {});
   if (!meta('reglages') && (installee || !iphone)) ouvreFeuille('Bienvenue dans Sterehi', `<form data-form="bienvenue"><p>Votre carnet reste sur cet appareil, sans compte.</p><label class="ch"><span>Quel est votre prénom ?</span><input name="prenom" autocomplete="given-name" enterkeyhint="done"></label><button class="b p" style="margin-top:18px">Commencer</button></form>`);
 }
 formulaires.bienvenue = async (f) => { await metMeta('reglages', { ...meta('reglages', {}), prenom: f.prenom.value.trim() }); fermeFeuille(); affiche(); };

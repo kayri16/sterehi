@@ -93,6 +93,15 @@ input[type=checkbox]{width:26px;height:26px;margin:0;accent-color:var(--action);
 .faits{margin:24px 24px 0;padding:18px 0;border-block:1px solid var(--trait);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;text-align:center}
 .faits dt{color:var(--doux);font-size:14px}.faits dd{font-weight:600;font-size:16px}
 .etape{display:flex;gap:16px;margin-top:18px}.etape .t{font-size:26px;line-height:1.1;color:var(--action);min-width:22px}.etape p{white-space:pre-wrap}
+/* photos et vidéos */
+.rang .g>.r{display:inline-flex}
+.mosaique{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
+.mosaique button{position:relative;aspect-ratio:1;border-radius:12px;overflow:hidden;background:var(--beige);color:var(--action)}
+.mosaique img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.mosaique .film{position:absolute;inset:0;display:grid;place-items:center}
+.mosaique .lecture{position:absolute;left:6px;bottom:6px;display:flex;align-items:center;gap:4px;background:#3A2228D9;color:#fff;border-radius:12px;padding:3px 9px 3px 5px;font-size:13px;font-weight:600}
+.grand{border-radius:16px;overflow:hidden;background:var(--beige2)}
+.grand img,.grand video{display:block;width:100%;max-height:58vh;object-fit:contain}.grand video{background:#000}
 /* barres de stats */
 .hist{display:grid;gap:12px;margin-top:16px}.hist>div{display:grid;grid-template-columns:minmax(84px,34%) 1fr 32px;align-items:center;gap:12px}
 .hist i{display:block;height:14px;border-radius:0 7px 7px 0;background:var(--action);min-width:3px}.hist b{text-align:right;font-weight:600}

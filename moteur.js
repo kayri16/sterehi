@@ -152,6 +152,24 @@ export function normIngredient(i) {
   const nom = txt(i.nom).trim();
   return { nom, q, u: q != null && !uu ? 'pièce' : uu, rayon: RAYONS.includes(i.rayon) ? i.rayon : devineRayon(nom) };
 }
+// Extrait une adresse d'un texte partagé (TikTok ajoute souvent une phrase autour).
+export function lireLien(t) {
+  const s = txt(t).trim(); const m = s.match(/https?:\/\/[^\s<>"']+/i); let u = m ? m[0] : s;
+  if (!m) { if (!/^[\w-]+(\.[\w-]+)+([/?#]\S*)?$/.test(u)) return null; u = 'https://' + u; }
+  try { const x = new URL(u.replace(/[.,;]+$/, '')); return /^https?:$/.test(x.protocol) && x.hostname.includes('.') ? x.href : null; } catch { return null; }
+}
+const SITES = [['TikTok', 'tiktok.com'], ['Instagram', 'instagram.com'], ['YouTube', 'youtube.com'], ['YouTube', 'youtu.be'], ['Facebook', 'facebook.com'], ['Facebook', 'fb.watch'], ['Pinterest', 'pinterest.com'], ['Pinterest', 'pinterest.fr'], ['Pinterest', 'pin.it'], ['Snapchat', 'snapchat.com'], ['Vimeo', 'vimeo.com'], ['Dailymotion', 'dailymotion.com']];
+export function siteDe(url) { const h = new URL(url).hostname.replace(/^www\./, ''); const s = SITES.find(([, d]) => h === d || h.endsWith('.' + d)); return { nom: s ? s[0] : h, video: !!s && s[0] !== 'Pinterest' }; }
+export function normMedia(m) {
+  if (!m || typeof m !== 'object') return null; const b = { id: txt(m.id) || uid(), type: m.type, titre: txt(m.titre).trim(), ajouteLe: Number(m.ajouteLe) || Date.now() };
+  if (m.type === 'lien') { const url = lireLien(m.url); return url ? { ...b, url, genre: ['video', 'recette'].includes(m.genre) ? m.genre : siteDe(url).video ? 'video' : 'recette' } : null; }
+  if (m.type === 'photo') return m.photoId ? { ...b, photoId: txt(m.photoId) } : null;
+  if (m.type === 'video') return m.videoId ? { ...b, videoId: txt(m.videoId), photoId: m.photoId ? txt(m.photoId) : null, mime: /^video\/[\w.+-]+$/.test(m.mime) ? m.mime : 'video/mp4', taille: Number(m.taille) || 0, duree: Number(m.duree) || 0 } : null;
+  return null;
+}
+export const photosDe = (r) => [r.photoId, ...(r.medias || []).map((m) => m.photoId)].filter(Boolean);
+export const videosDe = (r) => (r.medias || []).filter((m) => m.type === 'video');
+
 export function normRecette(r) {
   const n = entier(r.note);
   return {
@@ -161,7 +179,7 @@ export function normRecette(r) {
     ingredients: (Array.isArray(r.ingredients) ? r.ingredients : txt(r.ingredients).split('\n')).map(normIngredient).filter(Boolean),
     etapes: (Array.isArray(r.etapes) ? r.etapes : txt(r.etapes).split('\n')).map((e) => txt(e).trim()).filter(Boolean),
     notes: txt(r.notes), note: n >= 1 && n <= 5 ? n : null, favori: !!r.favori, famille: !!r.famille, archive: !!r.archive,
-    photoId: r.photoId ? txt(r.photoId) : null, creeLe: Number(r.creeLe) || Date.now(), modifieLe: Number(r.modifieLe) || Date.now(),
+    photoId: r.photoId ? txt(r.photoId) : null, medias: (Array.isArray(r.medias) ? r.medias : []).map(normMedia).filter(Boolean), creeLe: Number(r.creeLe) || Date.now(), modifieLe: Number(r.modifieLe) || Date.now(),
   };
 }
 export const duree = (r) => (r.prep == null && r.cuisson == null ? null : (r.prep || 0) + (r.cuisson || 0));
@@ -287,42 +305,47 @@ export function lireTitres(texte) {
 
 // ---------- archive ZIP ----------
 const TABLE = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
-export function crc32(b) { let c = 0xffffffff; for (let i = 0; i < b.length; i++) c = TABLE[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }
-export function creeZip(fichiers) {
+const crcSuite = (c, b) => { for (let i = 0; i < b.length; i++) c = TABLE[(c ^ b[i]) & 255] ^ (c >>> 8); return c; };
+export const crc32 = (b) => (crcSuite(0xffffffff, b) ^ 0xffffffff) >>> 0;
+const BLOC = 4 * 1048576;
+// Lit par morceaux : une longue vidéo n'est jamais chargée en entier.
+export async function crcBlob(b) { let c = 0xffffffff; for (let p = 0; p < b.size; p += BLOC) c = crcSuite(c, new Uint8Array(await b.slice(p, p + BLOC).arrayBuffer())); return (c ^ 0xffffffff) >>> 0; }
+export async function creeZip(fichiers) { // fichiers : [{ nom, data: Uint8Array ou Blob }]
   const enc = new TextEncoder(); const morceaux = []; const centre = []; let pos = 0; const d = new Date();
   const heure = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1); const jour = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
   for (const { nom, data } of fichiers) {
-    const n = enc.encode(nom); const crc = crc32(data);
-    const e = new DataView(new ArrayBuffer(30)); e.setUint32(0, 0x04034b50, true); e.setUint16(4, 20, true); e.setUint16(6, 0x800, true); e.setUint16(10, heure, true); e.setUint16(12, jour, true); e.setUint32(14, crc, true); e.setUint32(18, data.length, true); e.setUint32(22, data.length, true); e.setUint16(26, n.length, true);
+    const n = enc.encode(nom); const blob = data instanceof Blob; const taille = blob ? data.size : data.length; const crc = blob ? await crcBlob(data) : crc32(data);
+    const e = new DataView(new ArrayBuffer(30)); e.setUint32(0, 0x04034b50, true); e.setUint16(4, 20, true); e.setUint16(6, 0x800, true); e.setUint16(10, heure, true); e.setUint16(12, jour, true); e.setUint32(14, crc, true); e.setUint32(18, taille, true); e.setUint32(22, taille, true); e.setUint16(26, n.length, true);
     morceaux.push(new Uint8Array(e.buffer), n, data);
-    const c = new DataView(new ArrayBuffer(46)); c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x800, true); c.setUint16(12, heure, true); c.setUint16(14, jour, true); c.setUint32(16, crc, true); c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, n.length, true); c.setUint32(42, pos, true);
-    centre.push(new Uint8Array(c.buffer), n); pos += 30 + n.length + data.length;
+    const c = new DataView(new ArrayBuffer(46)); c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x800, true); c.setUint16(12, heure, true); c.setUint16(14, jour, true); c.setUint32(16, crc, true); c.setUint32(20, taille, true); c.setUint32(24, taille, true); c.setUint16(28, n.length, true); c.setUint32(42, pos, true);
+    centre.push(new Uint8Array(c.buffer), n); pos += 30 + n.length + taille;
   }
   const tc = centre.reduce((t, x) => t + x.length, 0); const f = new DataView(new ArrayBuffer(22));
   f.setUint32(0, 0x06054b50, true); f.setUint16(8, fichiers.length, true); f.setUint16(10, fichiers.length, true); f.setUint32(12, tc, true); f.setUint32(16, pos, true);
   return new Blob([...morceaux, ...centre, new Uint8Array(f.buffer)], { type: 'application/zip' });
 }
-export async function litZip(o) {
-  const v = new DataView(o.buffer, o.byteOffset, o.byteLength); let i = o.length - 22; const min = Math.max(0, i - 65535);
-  while (i >= min && v.getUint32(i, true) !== 0x06054b50) i--;
-  if (i < min || i < 0) throw new Error("Ce fichier n'est pas une archive ZIP complète.");
-  const n = v.getUint16(i + 10, true); let p = v.getUint32(i + 16, true); const dec = new TextDecoder(); const m = new Map();
+// Rend une table nom -> Blob, chaque fichier étant contrôlé.
+export async function litZip(z) {
+  const vue = async (a, b) => new DataView(await z.slice(a, b).arrayBuffer()); const base = Math.max(0, z.size - 65557); const q = await vue(base, z.size); let i = q.byteLength - 22;
+  while (i >= 0 && q.getUint32(i, true) !== 0x06054b50) i--;
+  if (i < 0) throw new Error("Ce fichier n'est pas une archive ZIP complète.");
+  const n = q.getUint16(i + 10, true); const deb = q.getUint32(i + 16, true); const v = await vue(deb, deb + q.getUint32(i + 12, true)); let p = 0; const dec = new TextDecoder(); const m = new Map();
   for (let k = 0; k < n; k++) {
-    if (v.getUint32(p, true) !== 0x02014b50) throw new Error('Archive abîmée.');
+    if (p + 46 > v.byteLength || v.getUint32(p, true) !== 0x02014b50) throw new Error('Archive abîmée.');
     const methode = v.getUint16(p + 10, true); const crc = v.getUint32(p + 16, true); const tz = v.getUint32(p + 20, true); const ln = v.getUint16(p + 28, true); const lx = v.getUint16(p + 30, true); const lc = v.getUint16(p + 32, true); const off = v.getUint32(p + 42, true);
-    const nom = dec.decode(o.subarray(p + 46, p + 46 + ln)); p += 46 + ln + lx + lc;
+    const nom = dec.decode(new Uint8Array(v.buffer, p + 46, ln)); p += 46 + ln + lx + lc;
     if (nom.endsWith('/') || nom.startsWith('__MACOSX')) continue;
-    const deb = off + 30 + v.getUint16(off + 26, true) + v.getUint16(off + 28, true); let data = o.subarray(deb, deb + tz);
-    if (methode === 8) data = new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+    const e = await vue(off, off + 30); if (e.byteLength < 30) throw new Error('Archive abîmée.'); const d = off + 30 + e.getUint16(26, true) + e.getUint16(28, true); let data = z.slice(d, d + tz);
+    if (methode === 8) data = await new Response(data.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob();
     else if (methode !== 0) throw new Error('Compression non prise en charge.');
-    if (crc32(data) !== crc) throw new Error('Le fichier « ' + nom + ' » est abîmé.');
+    if (await crcBlob(data) !== crc) throw new Error('Le fichier « ' + nom + ' » est abîmé.');
     m.set(nom, data);
   }
   return m;
 }
 
 // ---------- format de sauvegarde ----------
-export const FORMAT = 'mes-petits-plats'; export const VERSION_DONNEES = 1;
+export const FORMAT = 'mes-petits-plats'; export const VERSION_DONNEES = 2;
 const tab = (v) => (Array.isArray(v) ? v.filter((x) => x && typeof x === 'object') : []);
 const qsOk = (v) => tab(v).map((x) => ({ q: parseNombre(x.q), u: txt(x.u) })).filter((x) => x.q != null);
 export function verifieSauvegarde(j) {

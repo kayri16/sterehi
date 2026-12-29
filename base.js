@@ -1,7 +1,7 @@
 // Sterehi : base de données locale (IndexedDB).
 const NOM = 'mes-petits-plats'; // nom interne, à ne jamais changer : les recettes y sont rangées
-const VERSION = 1; // À augmenter seulement si la structure change, avec une étape dans migre().
-export const TABLES = ['recipes', 'weeks', 'selections', 'history', 'lists', 'pantry', 'photos', 'meta'];
+const VERSION = 2; // À augmenter seulement si la structure change, avec une étape dans migre().
+export const TABLES = ['recipes', 'weeks', 'selections', 'history', 'lists', 'pantry', 'photos', 'videos', 'meta'];
 
 let ouverture = null;
 export let remplacee = () => {};
@@ -13,7 +13,8 @@ function ouvre() {
     const r = indexedDB.open(NOM, VERSION);
     r.onupgradeneeded = (e) => {
       // Chaque étape ajoute, sans jamais effacer ce qui existe.
-      if (e.oldVersion < 1) for (const t of TABLES) if (!r.result.objectStoreNames.contains(t)) r.result.createObjectStore(t, { keyPath: 'id' });
+      // Version 1 : tables de départ. Version 2 : ajout de la table des vidéos.
+      if (e.oldVersion < 2) for (const t of TABLES) if (!r.result.objectStoreNames.contains(t)) r.result.createObjectStore(t, { keyPath: 'id' });
     };
     r.onsuccess = () => {
       const db = r.result;
