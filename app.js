@@ -16,7 +16,7 @@ const accompagnements = () => [...S.recipes.values()].filter((r) => !r.archive &
 const meta = (id, d) => (S.meta.has(id) ? S.meta.get(id).v : d);
 const reglage = (k) => ({ prenom: '', delai: 45, rapide: 30, portions: 4, exclus: 'porc, poivron', ...meta('reglages', {}) }[k]);
 const LOURDS = new Set(['photos', 'videos']); // jamais chargés en mémoire d'un bloc
-const LOCAUX = new Set(['derniereSauvegarde', 'modifieLe', 'brouillon', 'cuisine', 'installVu', 'rappelVu']); // réglages propres à cet iPhone
+const LOCAUX = new Set(['derniereSauvegarde', 'modifieLe', 'brouillon', 'cuisine', 'installVu', 'rappelVu', 'glisseVu']); // réglages propres à cet iPhone
 
 class NonEnregistre extends Error {}
 // Écrit tout d'un bloc, et ne met l'écran à jour qu'une fois l'écriture confirmée.
@@ -191,6 +191,7 @@ addEventListener('hashchange', (e) => {
 });
 addEventListener('scroll', () => { courante = { y: scrollY }; }, { passive: true });
 
+let astuceGlisse = true; // fixée à l'ouverture, pour que la page ne bouge pas au premier geste
 let T = null; // tri de la liste de courses en cours : { id, pris }
 const barreTri = () => `<div class="barretri"><button class="b" data-a="triGroupe" ${T.pris.size > 1 ? '' : 'disabled'}>Regrouper</button><button class="b" data-a="triRange" ${T.pris.size ? '' : 'disabled'}>Ranger</button><button class="b danger" data-a="triOte" ${T.pris.size ? '' : 'disabled'}>Supprimer${T.pris.size ? ' (' + T.pris.size + ')' : ''}</button></div>`;
 function barre(n) {
@@ -337,14 +338,14 @@ ${autres.length ? `<section class="sec"><h2>Sélections précédentes</h2><ul st
       const ordre = [...M.RAYONS.map((ry) => [ry, l.items.filter((a) => M.rayonDe(a.nom, a.rayon) === ry && !a.maison)]), ['Déjà à la maison', l.items.filter((a) => a.maison)]].filter((x) => x[1].length);
       return { html: `<header class="tete"><div class="ligne"><h1>Trier la liste</h1><button class="b clair" style="width:auto;min-height:44px" data-a="triFin">Terminé</button></div><p>Touchez les produits à regrouper, ranger ou supprimer</p></header><div class="pad ligne" style="padding-top:14px"><span class="doux" aria-live="polite">${T.pris.size ? pl(T.pris.size, 'produit choisi', 'produits choisis') : 'Aucun produit choisi'}</span><button class="lien" data-a="triTout">${T.pris.size === l.items.length ? 'Tout décocher' : 'Tout choisir'}</button></div>${ordre.map(([ry, x]) => `<section class="pad" style="padding-top:18px"><h2 style="font-size:20px;color:var(--action)">${ry}</h2><ul>${x.map((a) => `<li><button class="rang" data-a="triPrend" data-v="${a.id}" aria-pressed="${T.pris.has(a.id)}"><span class="r ${T.pris.has(a.id) ? 'choisi' : 'fond'}" style="width:32px;height:32px">${T.pris.has(a.id) ? I.ok : ''}</span><span class="g nomplat">${esc(a.nom)}</span><span class="fort">${esc(M.fmtQs(a.qs))}</span></button></li>`).join('')}</ul></section>`).join('')}<div style="height:80px"></div>` };
     }
-    const art = (a) => `<li class="coche ${a.ok ? 'ok' : ''}"><label><input type="checkbox" data-c="coche" data-l="${l.id}" data-v="${a.id}" ${a.ok ? 'checked' : ''}><span style="flex:1;min-width:0"><span class="nomplat">${esc(a.nom)}</span>${a.deduit?.length ? `<span class="doux petit" style="display:block">${esc(M.fmtQs(a.deduit))} déjà à la maison</span>` : ''}</span></label>${M.rayonDe(a.nom, a.rayon) === 'Autres' ? `<button class="lien" data-a="range" data-l="${l.id}" data-v="${a.id}" aria-label="Ranger ${esc(a.nom)} dans un rayon">Ranger</button>` : ''}<button data-a="article" data-l="${l.id}" data-v="${a.id}" aria-label="Modifier ${esc(a.nom)}" style="min-height:48px;min-width:44px;text-align:right;font-weight:600;max-width:45%">${esc(M.fmtQs(a.qs)) || '<span class="doux">' + ic('<path d="M5 19l1 -4l10 -10l3 3l-10 10Z"/>', 20) + '</span>'}</button></li>`;
+    const art = (a) => `<li class="coche ${a.ok ? 'ok' : ''}" data-art="${a.id}" data-l="${l.id}"><label><input type="checkbox" data-c="coche" data-l="${l.id}" data-v="${a.id}" ${a.ok ? 'checked' : ''}><span style="flex:1;min-width:0"><span class="nomplat">${esc(a.nom)}</span>${a.deduit?.length ? `<span class="doux petit" style="display:block">${esc(M.fmtQs(a.deduit))} déjà à la maison</span>` : ''}</span></label>${M.rayonDe(a.nom, a.rayon) === 'Autres' ? `<button class="lien" data-a="range" data-l="${l.id}" data-v="${a.id}" aria-label="Ranger ${esc(a.nom)} dans un rayon">Ranger</button>` : ''}<button data-a="article" data-l="${l.id}" data-v="${a.id}" aria-label="Modifier ${esc(a.nom)}" style="min-height:48px;min-width:44px;text-align:right;font-weight:600;max-width:45%">${esc(M.fmtQs(a.qs)) || '<span class="doux">' + ic('<path d="M5 19l1 -4l10 -10l3 3l-10 10Z"/>', 20) + '</span>'}</button></li>`;
     return { html: `<header class="tete"><div class="ligne"><h1>Courses</h1><button class="r sombre" data-a="menuListe" data-v="${l.id}" aria-label="Mes listes et options">${I.points}</button></div><p class="nomplat">${esc(l.nom)}</p><div class="ligne" style="margin-top:16px"><span class="jauge"><i style="width:${av.p}%"></i></span><b aria-live="polite">${av.t}</b></div></header>
 ${ded.length ? `<div class="pad" style="padding-top:20px"><div class="carte"><p class="fort">${ded.length > 1 ? ded.length + ' produits sont déjà' : 'Un produit est déjà'} dans votre garde-manger</p><p class="petit" style="margin:4px 0 14px">${esc(ded.map((x) => x.nom + (x.pris.length ? ' (' + M.fmtQs(x.pris) + ')' : '')).join(', '))}. Rien n'est déduit sans votre accord.</p><div class="duo"><button class="b p" data-a="deduit" data-v="${l.id}">Déduire</button><button class="b nu" data-a="garde" data-v="${l.id}">Tout garder</button></div></div></div>` : ''}
 <form class="pad" data-form="article" data-l="${l.id}" style="display:flex;gap:8px;padding-top:20px"><input name="a" aria-label="Ajouter un produit" placeholder="Ajouter : 2 kg de carottes" autocomplete="off" enterkeyhint="done"><button class="r choisi" aria-label="Ajouter" style="width:50px;height:50px">${I.plus}</button></form>
 ${dbl.length ? `<div class="pad" style="padding-top:20px"><div class="carte"><p class="fort">Des produits se répètent</p><p class="petit" style="margin:4px 0 14px">${esc(dbl.slice(0, 6).map((g) => g.nom + ' (' + g.lignes.length + ' lignes)').join(', '))}${dbl.length > 6 ? '…' : ''}</p><div class="duo"><button class="b p" data-a="dedouble" data-v="${l.id}">Regrouper</button><button class="b nu" data-a="gardeDoubles" data-v="${l.id}">Laisser</button></div></div></div>` : ''}
-${l.items.length ? `<div class="pad" style="padding-top:12px"><button class="b" data-a="tri" data-v="${l.id}">Regrouper, ranger ou supprimer</button></div>` : '<p class="pad doux" style="padding-top:24px">Cette liste est vide.</p>'}
+${l.items.length ? `<div class="pad" style="padding-top:12px"><button class="b" data-a="tri" data-v="${l.id}">Regrouper, ranger ou supprimer</button>${!astuceGlisse ? '' : '<p class="doux petit" style="margin-top:10px">Plus rapide : glissez un produit vers la gauche pour le supprimer, ou appuyez longtemps dessus.</p>'}</div>` : '<p class="pad doux" style="padding-top:24px">Cette liste est vide.</p>'}
 ${M.RAYONS.map((ry) => { const x = l.items.filter((a) => M.rayonDe(a.nom, a.rayon) === ry && !a.maison); return x.length ? `<section class="pad" style="padding-top:26px"><h2 style="font-size:22px;color:var(--action)">${ry}</h2>${ry === 'Autres' ? '<p class="doux petit" style="margin-top:4px">Touchez « Ranger » pour choisir le rayon. L’application s’en souviendra.</p>' : ''}<ul>${x.map(art).join('')}</ul></section>` : ''; }).join('')}
-${maison.length ? `<section class="pad" style="padding-top:26px"><h2 style="font-size:22px">Déjà à la maison</h2><ul>${maison.map((a) => `<li class="coche doux"><span class="nomplat" style="flex:1">${esc(a.nom)}</span><button class="lien" data-a="racheter" data-l="${l.id}" data-v="${a.id}">À acheter</button></li>`).join('')}</ul></section>` : ''}
+${maison.length ? `<section class="pad" style="padding-top:26px"><h2 style="font-size:22px">Déjà à la maison</h2><ul>${maison.map((a) => `<li class="coche doux" data-art="${a.id}" data-l="${l.id}"><span class="nomplat" style="flex:1">${esc(a.nom)}</span><button class="lien" data-a="racheter" data-l="${l.id}" data-v="${a.id}">À acheter</button></li>`).join('')}</ul></section>` : ''}
 ${l.items.length ? `<div class="pad" style="padding-top:28px"><button class="b" data-a="videListe" data-v="${l.id}">Vider la liste</button></div>` : ''}` };
   },
 
@@ -816,6 +817,12 @@ async dedouble(d) {
     await metListe({ ...l, items: l.items.filter((a) => !ote.has(a.id)).map((a) => vers.get(a.id) || a) }); affiche(); dit(pl(gs.length, 'produit regroupé', 'produits regroupés'), false, async () => { await metListe(l); affiche(); });
   },
   async gardeDoubles(d) { await metListe({ ...S.lists.get(d.v), doublesVus: true }); affiche(); },
+  menuArticle(d) {
+    const l = S.lists.get(d.l); const a = l.items.find((x) => x.id === d.v); if (!a) return; const x = `data-l="${l.id}" data-v="${a.id}"`;
+    ouvreFeuille(a.nom, menuB([['Supprimer de la liste', 'oteArticle', x, 'danger'], ['Modifier le nom ou la quantité', 'article', x], ['Changer de rayon', 'range', x], ['Choisir plusieurs produits', 'triDepuis', x]]));
+  },
+  // Passe en mode tri sans perdre l'endroit où l'on était.
+  triDepuis(d) { T = { id: d.l, pris: new Set([d.v]) }; fermeFeuille(); affiche(); $(`[data-a=triPrend][data-v="${d.v}"]`)?.scrollIntoView({ block: 'center' }); },
   tri(d) { T = { id: d.v, pris: new Set() }; affiche(); }, triFin() { T = null; affiche(); }, triPrend(d) { if (T.pris.has(d.v)) T.pris.delete(d.v); else T.pris.add(d.v); affiche(); },
   triTout() { const l = S.lists.get(T.id); T.pris = T.pris.size === l.items.length ? new Set() : new Set(l.items.map((a) => a.id)); affiche(); },
   range(d) { feuilleRayon(S.lists.get(d.l), [d.v]); }, triRange() { feuilleRayon(S.lists.get(T.id), [...T.pris]); },
@@ -936,6 +943,30 @@ document.addEventListener('input', (e) => {
   poseBrouillon();
 });
 
+// Courses : glisser vers la gauche supprime, un appui long ouvre le menu du produit
+let avaleTout = false; // après un appui long, lever le doigt ne doit ni cocher, ni refermer le menu
+let avaleClic = 0; // le doigt qui se lève après un geste ne doit pas cocher la case
+document.addEventListener('click', (e) => { if (avaleTout || (Date.now() < avaleClic && !e.target.closest('dialog, #messages'))) { e.preventDefault(); e.stopPropagation(); avaleClic = 0; } }, true);
+document.addEventListener('contextmenu', (e) => { if (e.target.closest('[data-art]')) e.preventDefault(); });
+document.addEventListener('pointerdown', (e) => {
+  const li = e.target.closest('[data-art]'); if (!li || !e.isPrimary || e.button || occupe) return; const x0 = e.clientX; const y0 = e.clientY; const d = { l: li.dataset.l, v: li.dataset.art }; let glisse = false; let dx = 0; const large = li.offsetWidth;
+  const fin = () => { clearTimeout(long); removeEventListener('pointermove', bouge); removeEventListener('pointerup', leve); removeEventListener('pointercancel', annule); };
+  const replace = () => { li.style.transition = 'transform .18s ease-out'; li.style.transform = ''; li.classList.remove('part'); };
+  const long = setTimeout(() => { fin(); avaleTout = true; const libre = () => { removeEventListener('pointerup', libre); removeEventListener('pointercancel', libre); setTimeout(() => { avaleTout = false; }, 350); }; addEventListener('pointerup', libre); addEventListener('pointercancel', libre); lance(() => A.menuArticle(d)); }, 480);
+  const bouge = (m) => {
+    dx = m.clientX - x0; const dy = m.clientY - y0;
+    if (!glisse) { if (Math.hypot(dx, dy) < 10) return; clearTimeout(long); if (dx > 0 || Math.abs(dx) < Math.abs(dy) * 1.3) { fin(); return; } glisse = true; li.style.transition = 'none'; }
+    li.style.transform = `translateX(${Math.min(0, dx)}px)`; li.classList.toggle('part', -dx > large * 0.3);
+  };
+  const leve = () => {
+    fin(); if (!glisse) return; avaleClic = Date.now() + 400; if (-dx <= large * 0.3) { replace(); return; }
+    li.style.transition = 'transform .16s ease-in'; li.style.transform = 'translateX(-100%)';
+    setTimeout(() => lance(async () => { try { await retireArticles(S.lists.get(d.l), new Set([d.v])); if (!meta('glisseVu')) await metMeta('glisseVu', true); } finally { affiche(); } }), 150);
+  };
+  const annule = () => { fin(); if (glisse) replace(); };
+  addEventListener('pointermove', bouge); addEventListener('pointerup', leve); addEventListener('pointercancel', annule);
+});
+
 // Glisser pour changer l'ordre d'une semaine
 document.addEventListener('pointerdown', (e) => {
   const p = e.target.closest('.poignee'); if (!p || occupe) return; const li = p.closest('li'); const ol = li.parentElement; const lis = [...ol.children]; const de = lis.indexOf(li); const y0 = e.clientY + scrollY; const h = lis.map((x) => x.offsetTop + x.offsetHeight / 2); let vers = de; let y = e.clientY; let anim;
@@ -970,7 +1001,7 @@ async function demarre() {
   try {
     for (const t of DB.TABLES) if (!LOURDS.has(t)) for (const x of await DB.litTout(t)) S[t].set(x.id, x);
     const manque = [1, 2, 3, 4].filter((i) => !S.weeks.has(i)); if (manque.length) { await DB.ecrit(manque.map((i) => metSemaine(i, []))); manque.forEach((i) => S.weeks.set(i, { id: i, slots: [] })); }
-    stats = M.statistiques(S.history.values()); M.apprend(meta('rayons', {}));
+    stats = M.statistiques(S.history.values()); M.apprend(meta('rayons', {})); astuceGlisse = !meta('glisseVu');
     // Les titres de parties pris autrefois pour des produits quittent les listes de courses.
     const nett = [...S.lists.values()].map((l) => [l, l.items.filter((a) => a.manuel || a.qs.length || !M.titreDe(a.nom))]).filter(([l, x]) => x.length < l.items.length).map(([l, items]) => ({ t: 'lists', met: { ...l, items } })); if (nett.length) await enregistre(nett).catch(() => {});
   } catch (e) {

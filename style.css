@@ -97,6 +97,11 @@ input[type=checkbox]{width:26px;height:26px;margin:0;accent-color:var(--action);
 #messages p button{margin-left:14px;min-height:40px;padding:0 6px;color:#F3D9B8;font-weight:600;text-decoration:underline;text-underline-offset:3px;pointer-events:auto}
 #messages p:has(button){display:flex;align-items:center;padding-block:4px}
 .partie h3,h3.partie{font-size:18px;color:var(--action);margin-top:20px;padding-bottom:4px}
+/* glisser pour supprimer */
+ul:has(>[data-art]){overflow-x:clip}
+[data-art]{position:relative;touch-action:pan-y;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;background:var(--creme)}
+[data-art]::after{content:"Supprimer";position:absolute;left:100%;top:0;bottom:0;width:100%;display:flex;align-items:center;padding-left:18px;background:#B4555A;color:#fff;font-weight:600;text-decoration:none}
+[data-art].part::after{background:#9B1C1C}
 /* choisir dans la liste */
 .derouler>.g{flex:1;min-width:0}.derouler{display:flex;align-items:center;gap:12px;text-align:left;min-height:52px}.derouler>svg{color:var(--action)}
 .fixe{position:sticky;top:0;z-index:3;background:var(--creme);padding:10px 0 8px}
