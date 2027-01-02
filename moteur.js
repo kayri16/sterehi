@@ -256,18 +256,49 @@ export function varier(recettes, n, stats, deja = [], hasard = Math.random, auj 
 }
 
 // ---------- courses ----------
-export function agrege(repas) { // repas : [{ recette, portions }]
-  const m = new Map();
+// Ce qui ne change pas le produit à acheter : « quelques brins de persil », « persil haché » et « persil » sont la même chose.
+const EMBALLAGE = new Set(['quelque', 'peu', 'brin', 'gousse', 'feuille', 'branche', 'tige', 'bouquet', 'botte', 'poignee', 'pincee', 'morceau', 'barquette', 'facultatif', 'facultative', 'environ']);
+// Ces mots-là ne comptent pas seulement pour les fruits, légumes et herbes : un steak haché ou du gros sel restent différents.
+const PREPARATION = new Set('tete hache hachee emince emincee cisele ciselee rape rapee ecrase ecrasee epluche epluchee presse pressee coupe coupee decoupe decoupee tranche tranchee lave lavee frai fraiche rondelle lamelle cube finement gro gros grosse moyen moyenne petit petite beau belle'.split(' '));
+const INSEPARABLES = / petit (poi|suisse|beurre|sale|epeautre|legume)( |$)/;
+export function cleCourses(nom, syn = {}) {
+  const c = cleNom(nom); const sans = cleNom(String(nom).replace(/\([^)]*\)/g, ' ')) || c; const frais = devineRayon(nom) === 'Fruits et légumes' && !INSEPARABLES.test(' ' + sans + ' ');
+  const k = sans.split(' ').filter((m) => !EMBALLAGE.has(m) && !/^\d+$/.test(m) && !(frais && PREPARATION.has(m))).join(' ') || c;
+  return Object.hasOwn(syn, c) ? syn[c].cle : Object.hasOwn(syn, k) ? syn[k].cle : k;
+}
+// « 1 petite gousse d'ail » se compte en gousses, pas en pièces.
+const DANS_NOM = [['gousse', /(^| )gousse /], ['brin', /(^| )brin /], ['branche', /(^| )branche /], ['feuille', /(^| )feuille /], ['botte', /(^| )(botte|bouquet) /]];
+const uniteVraie = (q, nom) => { if (q.u !== 'pièce') return q; const c = cleNom(nom) + ' '; const d = DANS_NOM.find(([, re]) => re.test(c)); return d ? { ...q, u: d[0] } : q; };
+const plusSimple = (a, b, cle) => (cleNom(a) === cle ? a : cleNom(b) === cle ? b : b.length < a.length ? b : a);
+// Lignes d'une même liste qui désignent le même produit.
+export function doublons(articles, syn = {}) {
+  const m = new Map(); for (const a of articles) { if (a.maison) continue; const k = cleCourses(a.nom, syn); if (k) m.set(k, [...(m.get(k) || []), a]); }
+  return [...m].filter(([, l]) => l.length > 1).map(([cle, l]) => ({ cle, lignes: l, nom: l.map((a) => a.nom).reduce((x, y) => plusSimple(x, y, cle)) }));
+}
+export function agrege(repas, syn = {}) { // repas : [{ recette, portions }], syn : regroupements retenus
+  const m = new Map(); const noms = new Map(Object.values(syn).map((x) => [x.cle, x.nom]));
   for (const { recette, portions } of repas) {
     const f = facteur(portions, recette.portions);
     for (const i of recette.ingredients) {
-      const c = cleNom(i.nom); if (!c) continue;
-      if (!m.has(c)) m.set(c, { nom: i.nom, rayon: i.rayon, qs: [], pour: new Set(), sansQ: false });
-      const e = m.get(c); e.pour.add(recette.nom);
-      if (i.q == null) e.sansQ = true; else e.qs.push({ q: i.q * f, u: i.u });
+      const c = cleCourses(i.nom, syn); if (!c) continue;
+      if (!m.has(c)) m.set(c, { nom: noms.get(c) || i.nom, rayon: i.rayon, qs: [], pour: new Set(), sansQ: false });
+      const e = m.get(c); e.pour.add(recette.nom); if (!noms.has(c)) { const n = plusSimple(e.nom, i.nom, c); if (n !== e.nom) { e.nom = n; e.rayon = i.rayon; } }
+      if (i.q == null) e.sansQ = true; else e.qs.push(uniteVraie({ q: i.q * f, u: i.u }, i.nom));
     }
   }
   return [...m.entries()].map(([cle, e]) => ({ id: uid(), cle, nom: e.nom, rayon: e.rayon, qs: additionne(e.qs), sansQ: e.sansQ, pour: [...e.pour], ok: false, manuel: false, maison: false }));
+}
+// Réunit plusieurs lignes en une, sous le nom de « garde ».
+export function regroupe(lignes, garde) {
+  const aAcheter = lignes.filter((a) => !a.maison); const l = aAcheter.length ? aAcheter : lignes; const ded = l.flatMap((a) => a.deduit || []); const mains = l.flatMap((a) => (a.manuel ? a.qs : a.plusMain || []));
+  return { ...garde, qs: additionne(l.flatMap((a) => a.qs.map((q) => uniteVraie(q, a.nom)))), sansQ: l.some((a) => a.sansQ), pour: [...new Set(lignes.flatMap((a) => a.pour || []))], ok: l.every((a) => a.ok), maison: !aAcheter.length, manuel: lignes.every((a) => a.manuel), deduit: ded.length ? additionne(ded) : null, plusMain: lignes.every((a) => a.manuel) || !mains.length ? undefined : additionne(mains) };
+}
+// Retient qu'une ou plusieurs clés désignent le même produit. Jamais de chaîne : tout pointe vers le nom gardé.
+export function retient(syn, lignes, garde) {
+  const r = Object.fromEntries(Object.entries(syn).filter(([k]) => k !== garde.cle)); const anciens = new Set(lignes.map((a) => a.cle));
+  for (const k of Object.keys(r)) if (anciens.has(r[k].cle) || r[k].cle === garde.cle) r[k] = { ...r[k], cle: garde.cle, nom: garde.nom };
+  for (const a of lignes) if (a.cle !== garde.cle) r[a.cle] = { cle: garde.cle, nom: garde.nom, de: a.nom };
+  return r;
 }
 // Calcule ce que le garde-manger couvre, sans rien modifier.
 export function deductions(articles, garde, auj = isoJour()) {
@@ -290,9 +321,13 @@ export function deductions(articles, garde, auj = isoJour()) {
   return res;
 }
 // Recalcule une liste après changement de la sélection : garde les ajouts manuels et les cases toujours justes.
-export function actualiseListe(anciens, neufs) {
-  const par = new Map(anciens.filter((a) => !a.manuel).map((a) => [a.cle, a]));
-  return [...neufs.map((n) => { const a = par.get(n.cle); return a && !a.deduit && fmtQs(a.qs) === fmtQs(n.qs) ? { ...n, id: a.id, ok: a.ok, rayon: a.rayon } : n; }), ...anciens.filter((a) => a.manuel)];
+export function actualiseListe(anciens, neufs, retires = {}) {
+  const auto = anciens.filter((a) => !a.manuel); const par = new Map([...auto.map((a) => [cleCourses(a.nom), a]), ...auto.map((a) => [a.cle, a])]); // listes d'avant les regroupements comprises
+  // Un produit retiré à la main ne revient que si la quantité nécessaire a changé.
+  return [...neufs.filter((n) => !(Object.hasOwn(retires, n.cle) && retires[n.cle] === fmtQs(n.qs))).map((n) => {
+    const a = par.get(n.cle); if (!a) return n; const m = a.plusMain ? { ...n, qs: additionne([...n.qs, ...a.plusMain]), plusMain: a.plusMain } : n;
+    return !a.deduit && fmtQs(a.qs) === fmtQs(m.qs) ? { ...m, id: a.id, ok: a.ok, rayon: a.rayon } : m;
+  }), ...anciens.filter((a) => a.manuel)];
 }
 
 // ---------- import de titres collés ----------
@@ -376,7 +411,7 @@ export function verifieSauvegarde(j) {
     recipes, weeks,
     selections: tab(d.selections).map((s) => ({ id: txt(s.id) || uid(), nom: txt(s.nom), creeLe: Number(s.creeLe) || Date.now(), modifieLe: Number(s.modifieLe) || Date.now(), items: tab(s.items).filter((i) => ids.has(txt(i.recipeId))).map((i) => ({ uid: txt(i.uid) || uid(), recipeId: txt(i.recipeId), portions: port(i.portions), ...(Array.isArray(i.garnitures) ? { garnitures: i.garnitures.map(txt).filter((x) => acc.has(x)) } : {}) })) })),
     history: tab(d.history).filter((h) => dateValide(txt(h.date))).map((h) => ({ id: txt(h.id) || uid(), recipeId: txt(h.recipeId), nom: txt(h.nom), proteine: txt(h.proteine), accompagnements: liste(h.accompagnements), date: h.date, portions: port(h.portions), note: h.note >= 1 && h.note <= 5 ? Math.round(h.note) : null, commentaire: txt(h.commentaire), creeLe: Number(h.creeLe) || 0 })),
-    lists: tab(d.lists).map((l) => ({ id: txt(l.id) || uid(), nom: txt(l.nom), selectionId: l.selectionId ? txt(l.selectionId) : null, gardeVu: !!l.gardeVu, creeLe: Number(l.creeLe) || Date.now(), items: tab(l.items).map((a) => ({ id: txt(a.id) || uid(), cle: txt(a.cle) || cleNom(a.nom), nom: txt(a.nom), rayon: RAYONS.includes(a.rayon) ? a.rayon : 'Autres', qs: qsOk(a.qs), sansQ: !!a.sansQ, pour: liste(Array.isArray(a.pour) ? a.pour : []), ok: !!a.ok, manuel: !!a.manuel, maison: !!a.maison, deduit: a.deduit ? qsOk(a.deduit) : null })) })),
+    lists: tab(d.lists).map((l) => ({ id: txt(l.id) || uid(), nom: txt(l.nom), selectionId: l.selectionId ? txt(l.selectionId) : null, gardeVu: !!l.gardeVu, creeLe: Number(l.creeLe) || Date.now(), ...(l.retires && typeof l.retires === 'object' ? { retires: Object.fromEntries(Object.entries(l.retires).map(([k, v]) => [k, txt(v)])) } : {}), items: tab(l.items).map((a) => ({ id: txt(a.id) || uid(), cle: txt(a.cle) || cleNom(a.nom), nom: txt(a.nom), rayon: RAYONS.includes(a.rayon) ? a.rayon : 'Autres', qs: qsOk(a.qs), sansQ: !!a.sansQ, pour: liste(Array.isArray(a.pour) ? a.pour : []), ok: !!a.ok, manuel: !!a.manuel, maison: !!a.maison, deduit: a.deduit ? qsOk(a.deduit) : null, ...(a.plusMain ? { plusMain: qsOk(a.plusMain) } : {}) })) })),
     pantry: tab(d.pantry).filter((p) => txt(p.nom).trim()).map((p) => ({ id: txt(p.id) || uid(), nom: txt(p.nom).trim(), q: parseNombre(p.q), u: txt(p.u), rayon: RAYONS.includes(p.rayon) ? p.rayon : 'Autres', peremption: dateValide(txt(p.peremption)) ? p.peremption : null })),
     meta: tab(d.meta).filter((m) => typeof m.id === 'string'),
   };

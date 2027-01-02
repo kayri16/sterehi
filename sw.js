@@ -1,6 +1,6 @@
 // Sterehi : fonctionnement hors connexion.
 // Ce fichier ne touche jamais aux recettes ni aux photos, seulement aux fichiers de l'application.
-const VERSION = '1.5.0';
+const VERSION = '1.6.0';
 const CACHE = 'mes-petits-plats-' + VERSION;
 const FICHIERS = ['index.html', 'style.css', 'app.js', 'moteur.js', 'base.js', 'manifest.webmanifest', 'yeseva.woff2', 'figtree.woff2', 'icone-180.png', 'icone-192.png', 'icone-512.png'];
 

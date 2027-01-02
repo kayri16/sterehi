@@ -35,10 +35,11 @@ const metRecette = (r, x) => enregistre([{ t: 'recipes', met: { ...r, ...x, modi
 
 // ================= messages et questions =================
 const zone = $('#messages'); zone.popover = 'manual';
-function dit(texte, ko = false) {
+function dit(texte, ko = false, annule = null) {
   const p = document.createElement('p'); p.textContent = texte; if (ko) p.className = 'ko';
+  if (annule) { const b = document.createElement('button'); b.textContent = 'Annuler'; b.addEventListener('click', () => { p.remove(); lance(annule); }, { once: true }); p.append(b); }
   zone.replaceChildren(p); try { zone.hidePopover(); } catch { /* fermé */ } try { zone.showPopover(); } catch { /* ancien iOS */ }
-  setTimeout(() => { p.remove(); if (!zone.children.length) try { zone.hidePopover(); } catch { /* fermé */ } }, ko ? 7000 : 2800);
+  setTimeout(() => { p.remove(); if (!zone.children.length) try { zone.hidePopover(); } catch { /* fermé */ } }, ko || annule ? 7000 : 2800);
 }
 let repond = null;
 function demande({ titre, texte = '', oui = 'Continuer', non = 'Annuler', danger = false }) {
@@ -183,15 +184,17 @@ function affiche(garde = true) {
 addEventListener('hashchange', (e) => {
   const cle = new URL(e.oldURL).hash; defil.set(cle, courante?.y ?? 0);
   profondeur = Math.max(0, profondeur + (avance ? 1 : -1));
-  fermeFeuille(); if (question.open) question.close(); if (E && E.modifie) E.repris = true; else E = null; // rien de saisi : on relira la recette enregistrée
+  T = null; fermeFeuille(); if (question.open) question.close(); if (E && E.modifie) E.repris = true; else E = null; // rien de saisi : on relira la recette enregistrée
   const y = avance ? 0 : (defil.get(location.hash) || 0); avance = false;
   try { affiche(false); } catch (x) { echec(x); }
   scrollTo(0, y); courante = { y }; vue.focus({ preventScroll: true }); veille();
 });
 addEventListener('scroll', () => { courante = { y: scrollY }; }, { passive: true });
 
+let T = null; // tri de la liste de courses en cours : { id, pris }
+const barreTri = () => `<div class="barretri"><button class="b" data-a="triGroupe" ${T.pris.size > 1 ? '' : 'disabled'}>Regrouper</button><button class="b danger" data-a="triOte" ${T.pris.size ? '' : 'disabled'}>Supprimer${T.pris.size ? ' (' + T.pris.size + ')' : ''}</button></div>`;
 function barre(n) {
-  const b = $('#barre'); const s = selection(false); b.innerHTML = '';
+  const b = $('#barre'); const s = selection(false); b.innerHTML = ''; if (n === 'courses' && T) { b.innerHTML = barreTri(); return; }
   if ((n === 'recettes' || n === 'semaines') && s?.items.length) b.innerHTML = `<a class="b p" href="#/selection">${pl(s.items.length, 'repas choisi', 'repas choisis')}, voir ma sélection</a>`;
 }
 const installee = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
@@ -329,11 +332,17 @@ ${autres.length ? `<section class="sec"><h2>Sélections précédentes</h2><ul st
     const l = S.lists.get(id) || listeActive();
     if (!l) return { html: `${tete('Courses', 'Aucune liste pour le moment')}${vide('Votre prochaine liste', 'Choisissez vos repas : les quantités compatibles seront additionnées et rangées par rayon.', '<a class="b p" href="#/selection">Voir ma sélection</a><button class="b" data-a="listeVide" style="margin-top:12px">Créer une liste vide</button>')}` };
     const av = avancement(l); const ded = l.gardeVu ? [] : M.deductions(l.items, [...S.pantry.values()]); const maison = l.items.filter((a) => a.maison);
+    const dbl = l.doublesVus ? [] : M.doublons(l.items, meta('synonymes', {})); if (T && T.id !== l.id) T = null;
+    if (T) {
+      const ordre = [...M.RAYONS.map((ry) => [ry, l.items.filter((a) => a.rayon === ry && !a.maison)]), ['Déjà à la maison', l.items.filter((a) => a.maison)]].filter((x) => x[1].length);
+      return { html: `<header class="tete"><div class="ligne"><h1>Trier la liste</h1><button class="b clair" style="width:auto;min-height:44px" data-a="triFin">Terminé</button></div><p>Touchez les produits à regrouper ou à supprimer</p></header><div class="pad ligne" style="padding-top:14px"><span class="doux" aria-live="polite">${T.pris.size ? pl(T.pris.size, 'produit choisi', 'produits choisis') : 'Aucun produit choisi'}</span><button class="lien" data-a="triTout">${T.pris.size === l.items.length ? 'Tout décocher' : 'Tout choisir'}</button></div>${ordre.map(([ry, x]) => `<section class="pad" style="padding-top:18px"><h2 style="font-size:20px;color:var(--action)">${ry}</h2><ul>${x.map((a) => `<li><button class="rang" data-a="triPrend" data-v="${a.id}" aria-pressed="${T.pris.has(a.id)}"><span class="r ${T.pris.has(a.id) ? 'choisi' : 'fond'}" style="width:32px;height:32px">${T.pris.has(a.id) ? I.ok : ''}</span><span class="g nomplat">${esc(a.nom)}</span><span class="fort">${esc(M.fmtQs(a.qs))}</span></button></li>`).join('')}</ul></section>`).join('')}<div style="height:80px"></div>` };
+    }
     const art = (a) => `<li class="coche ${a.ok ? 'ok' : ''}"><label><input type="checkbox" data-c="coche" data-l="${l.id}" data-v="${a.id}" ${a.ok ? 'checked' : ''}><span style="flex:1;min-width:0"><span class="nomplat">${esc(a.nom)}</span>${a.deduit?.length ? `<span class="doux petit" style="display:block">${esc(M.fmtQs(a.deduit))} déjà à la maison</span>` : ''}</span></label><button data-a="article" data-l="${l.id}" data-v="${a.id}" aria-label="Modifier ${esc(a.nom)}" style="min-height:48px;min-width:44px;text-align:right;font-weight:600;max-width:45%">${esc(M.fmtQs(a.qs)) || '<span class="doux">' + ic('<path d="M5 19l1 -4l10 -10l3 3l-10 10Z"/>', 20) + '</span>'}</button></li>`;
     return { html: `<header class="tete"><div class="ligne"><h1>Courses</h1><button class="r sombre" data-a="menuListe" data-v="${l.id}" aria-label="Mes listes et options">${I.points}</button></div><p class="nomplat">${esc(l.nom)}</p><div class="ligne" style="margin-top:16px"><span class="jauge"><i style="width:${av.p}%"></i></span><b aria-live="polite">${av.t}</b></div></header>
 ${ded.length ? `<div class="pad" style="padding-top:20px"><div class="carte"><p class="fort">${ded.length > 1 ? ded.length + ' produits sont déjà' : 'Un produit est déjà'} dans votre garde-manger</p><p class="petit" style="margin:4px 0 14px">${esc(ded.map((x) => x.nom + (x.pris.length ? ' (' + M.fmtQs(x.pris) + ')' : '')).join(', '))}. Rien n'est déduit sans votre accord.</p><div class="duo"><button class="b p" data-a="deduit" data-v="${l.id}">Déduire</button><button class="b nu" data-a="garde" data-v="${l.id}">Tout garder</button></div></div></div>` : ''}
 <form class="pad" data-form="article" data-l="${l.id}" style="display:flex;gap:8px;padding-top:20px"><input name="a" aria-label="Ajouter un produit" placeholder="Ajouter : 2 kg de carottes" autocomplete="off" enterkeyhint="done"><button class="r choisi" aria-label="Ajouter" style="width:50px;height:50px">${I.plus}</button></form>
-${l.items.length ? '' : '<p class="pad doux" style="padding-top:24px">Cette liste est vide.</p>'}
+${dbl.length ? `<div class="pad" style="padding-top:20px"><div class="carte"><p class="fort">Des produits se répètent</p><p class="petit" style="margin:4px 0 14px">${esc(dbl.slice(0, 6).map((g) => g.nom + ' (' + g.lignes.length + ' lignes)').join(', '))}${dbl.length > 6 ? '…' : ''}</p><div class="duo"><button class="b p" data-a="dedouble" data-v="${l.id}">Regrouper</button><button class="b nu" data-a="gardeDoubles" data-v="${l.id}">Laisser</button></div></div></div>` : ''}
+${l.items.length ? `<div class="pad" style="padding-top:12px"><button class="b" data-a="tri" data-v="${l.id}">Regrouper ou supprimer des produits</button></div>` : '<p class="pad doux" style="padding-top:24px">Cette liste est vide.</p>'}
 ${M.RAYONS.map((ry) => { const x = l.items.filter((a) => a.rayon === ry && !a.maison); return x.length ? `<section class="pad" style="padding-top:26px"><h2 style="font-size:22px;color:var(--action)">${ry}</h2><ul>${x.map(art).join('')}</ul></section>` : ''; }).join('')}
 ${maison.length ? `<section class="pad" style="padding-top:26px"><h2 style="font-size:22px">Déjà à la maison</h2><ul>${maison.map((a) => `<li class="coche doux"><span class="nomplat" style="flex:1">${esc(a.nom)}</span><button class="lien" data-a="racheter" data-l="${l.id}" data-v="${a.id}">À acheter</button></li>`).join('')}</ul></section>` : ''}
 ${l.items.length ? `<div class="pad" style="padding-top:28px"><button class="b" data-a="videListe" data-v="${l.id}">Vider la liste</button></div>` : ''}` };
@@ -388,6 +397,7 @@ ${hs.length ? `<section class="sec"><h2>Repas préparés par mois</h2>${barres(m
   reglages() {
     const g = (k) => reglage(k);
     return { html: `${tete('Réglages', '', '', 'menu')}<div class="pad"><label class="ch"><span>Votre prénom</span><input data-c="reg" data-v="prenom" value="${esc(g('prenom'))}" autocomplete="given-name"></label><button class="rang" style="min-height:72px;margin-top:10px" data-a="delai"><span class="g"><span class="fort">À redécouvrir après</span><span class="doux petit">Délai sans préparer un plat</span></span><b>${g('delai')} jours</b>${I.suite}</button><div class="duo"><label class="ch"><span>Plat rapide, jusqu'à (min)</span><input data-c="reg" data-v="rapide" inputmode="numeric" value="${g('rapide')}"></label><label class="ch"><span>Portions par défaut</span><input data-c="reg" data-v="portions" inputmode="numeric" value="${g('portions')}"></label></div><label class="ch"><span>Aliments à ne jamais proposer</span><input data-c="reg" data-v="exclus" value="${esc(g('exclus'))}"></label><p class="doux petit" style="margin-top:6px">Séparés par des virgules. Les suggestions écartent les recettes qui en contiennent.</p></div>
+${Object.keys(meta('synonymes', {})).length ? `<section class="sec"><h2>Produits regroupés</h2><p class="doux" style="margin-top:6px">Comptés ensemble dans vos listes de courses.</p><ul>${Object.entries(meta('synonymes', {})).map(([k, x]) => `<li class="rang"><span class="g"><span class="nomplat" style="font-weight:500">${esc(x.de)}</span><span class="doux petit">compté avec ${esc(x.nom)}</span></span><button class="lien" data-a="separe" data-v="${esc(k)}">Séparer</button></li>`).join('')}</ul></section>` : ''}
 <section class="sec"><h2>Cette application</h2><p id="infos" class="doux" style="margin:8px 0 14px">Vérification…</p><button class="b" data-a="chercheMaj">Chercher une mise à jour</button></section>` };
   },
 
@@ -428,6 +438,11 @@ function resultats() {
 const listeActive = () => S.lists.get(meta('listeActive')) || [...S.lists.values()].sort((a, b) => b.creeLe - a.creeLe)[0] || null;
 const avancement = (l) => { const x = l.items.filter((a) => !a.maison); const n = x.filter((a) => a.ok).length; return { t: `${n} sur ${x.length}`, p: x.length ? n / x.length * 100 : 0 }; };
 const metListe = (l, plus = []) => enregistre([{ t: 'lists', met: l }, { t: 'meta', met: { id: 'listeActive', v: l.id } }, ...plus]);
+// Retire des produits, en retenant lesquels, avec retour en arrière possible.
+async function retireArticles(l, ids) {
+  const x = l.items.filter((a) => ids.has(a.id)); const retires = { ...l.retires }; x.filter((a) => !a.manuel).forEach((a) => { const q = M.fmtQs(a.deduit ? M.additionne([...a.qs, ...a.deduit]) : a.qs); retires[a.cle] = q; retires[M.cleCourses(a.nom, meta('synonymes', {}))] = q; });
+  await metListe({ ...l, retires, items: l.items.filter((a) => !ids.has(a.id)) }); dit(x.length > 1 ? x.length + ' produits supprimés' : `« ${x[0].nom} » supprimé`, false, async () => { await metListe(l); affiche(); });
+}
 const metArticle = (l, id, x) => metListe({ ...l, items: l.items.map((a) => (a.id === id ? { ...a, ...x } : a)) });
 
 // ================= mode cuisine =================
@@ -769,14 +784,33 @@ const A = {
     const s = selection(); const repas = s.items.flatMap((i) => { const r = S.recipes.get(i.recipeId); return r ? [r, ...fiches(M.garnituresDe(i, r))].map((recette) => ({ recette, portions: i.portions })) : []; }); const sans = [...new Set(repas.filter((x) => !x.recette.ingredients.length).map((x) => x.recette.nom))];
     if (sans.length === new Set(repas.map((x) => x.recette.nom)).size) { await demande({ titre: 'Il manque les ingrédients', texte: 'Aucun de ces plats n’a encore ses ingrédients. Ajoutez-les dans leur fiche, puis revenez créer la liste.', oui: 'D’accord', non: '' }); return; }
     if (sans.length && !await demande({ titre: 'Il manque des ingrédients', texte: `La liste ne comptera pas : ${sans.join(', ')}.`, oui: 'Créer quand même' })) return;
-    const neufs = M.agrege(repas); const ex = [...S.lists.values()].filter((l) => l.selectionId === s.id).sort((a, b) => b.creeLe - a.creeLe)[0]; let l = { id: M.uid(), nom: s.nom, selectionId: s.id, gardeVu: false, creeLe: Date.now(), items: neufs };
-    if (ex && await demande({ titre: 'Une liste existe déjà pour cette sélection', texte: 'La mettre à jour garde vos produits ajoutés à la main et les cases cochées dont la quantité n’a pas changé.', oui: 'Mettre à jour la liste', non: 'Créer une nouvelle liste' })) l = { ...ex, gardeVu: false, items: M.actualiseListe(ex.items, neufs) };
+    const neufs = M.agrege(repas, meta('synonymes', {})); const ex = [...S.lists.values()].filter((l) => l.selectionId === s.id).sort((a, b) => b.creeLe - a.creeLe)[0]; let l = { id: M.uid(), nom: s.nom, selectionId: s.id, gardeVu: false, creeLe: Date.now(), items: neufs };
+    if (ex && await demande({ titre: 'Une liste existe déjà pour cette sélection', texte: 'La mettre à jour garde vos produits ajoutés à la main et les cases cochées dont la quantité n’a pas changé.', oui: 'Mettre à jour la liste', non: 'Créer une nouvelle liste' })) l = { ...ex, gardeVu: false, items: M.actualiseListe(ex.items, neufs, ex.retires) };
     await metListe(l); va('courses/' + l.id);
   },
   async listeVide() { const l = { id: M.uid(), nom: 'Courses du ' + new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }), selectionId: null, gardeVu: false, creeLe: Date.now(), items: [] }; await metListe(l); fermeFeuille(); va('courses/' + l.id); affiche(false); },
   async deduit(d) { const l = S.lists.get(d.v); const m = new Map(M.deductions(l.items, [...S.pantry.values()]).map((x) => [x.id, x])); await metListe({ ...l, gardeVu: true, items: l.items.map((a) => { const x = m.get(a.id); return x ? (x.reste.length ? { ...a, qs: x.reste, deduit: x.pris } : { ...a, maison: true }) : a; }) }); affiche(); dit('Déduit de la liste. Votre garde-manger ne change pas.'); },
   async garde(d) { await metListe({ ...S.lists.get(d.v), gardeVu: true }); affiche(); }, async racheter(d) { await metArticle(S.lists.get(d.l), d.v, { maison: false }); affiche(); },
-  article(d) { const l = S.lists.get(d.l); feuilleArticle(l, l.items.find((a) => a.id === d.v)); }, async oteArticle(d) { const l = S.lists.get(d.l); await metListe({ ...l, items: l.items.filter((a) => a.id !== d.v) }); fermeFeuille(); affiche(); },
+  article(d) { const l = S.lists.get(d.l); feuilleArticle(l, l.items.find((a) => a.id === d.v)); }, async oteArticle(d) { const l = S.lists.get(d.l); await retireArticles(l, new Set([d.v])); fermeFeuille(); affiche(); },
+async dedouble(d) {
+    const l = S.lists.get(d.v); const gs = M.doublons(l.items, meta('synonymes', {})); const vers = new Map(); const ote = new Set();
+    for (const g of gs) { const garde = g.lignes.find((a) => a.nom === g.nom) || g.lignes[0]; vers.set(garde.id, { ...M.regroupe(g.lignes, garde), cle: g.cle }); g.lignes.forEach((a) => { if (a !== garde) ote.add(a.id); }); }
+    await metListe({ ...l, items: l.items.filter((a) => !ote.has(a.id)).map((a) => vers.get(a.id) || a) }); affiche(); dit(pl(gs.length, 'produit regroupé', 'produits regroupés'), false, async () => { await metListe(l); affiche(); });
+  },
+  async gardeDoubles(d) { await metListe({ ...S.lists.get(d.v), doublesVus: true }); affiche(); },
+  tri(d) { T = { id: d.v, pris: new Set() }; affiche(); }, triFin() { T = null; affiche(); }, triPrend(d) { if (T.pris.has(d.v)) T.pris.delete(d.v); else T.pris.add(d.v); affiche(); },
+  triTout() { const l = S.lists.get(T.id); T.pris = T.pris.size === l.items.length ? new Set() : new Set(l.items.map((a) => a.id)); affiche(); },
+  async triOte() { const l = S.lists.get(T.id); const p = T.pris; if (!p.size) return; if (p.size === l.items.length) T = null; else T.pris = new Set(); await retireArticles(l, p); affiche(); },
+  triGroupe() {
+    const l = S.lists.get(T.id); const x = l.items.filter((a) => T.pris.has(a.id)); if (x.length < 2) return; const q = M.regroupe(x, x[0]);
+    ouvreFeuille('Quel nom garder ?', `<p class="doux">${esc(M.fmtQs(q.qs) ? 'Total : ' + M.fmtQs(q.qs) : 'Ces produits deviendront une seule ligne.')}</p><ul style="margin:10px 0">${[...new Map(x.map((a) => [a.nom, a])).values()].map((a) => `<li><button class="rang" data-a="triNom" data-v="${a.id}"><span class="g nomplat fort">${esc(a.nom)}</span>${I.suite}</button></li>`).join('')}</ul><label class="coche" style="border:0"><input type="checkbox" id="retenir" checked><span>Les regrouper aussi dans mes prochaines listes</span></label>`);
+  },
+  async triNom(d) {
+    const l = S.lists.get(T.id); const x = l.items.filter((a) => T.pris.has(a.id)); const g = x.find((a) => a.id === d.v); const garde = $('#retenir').checked; const syn = meta('synonymes', null); const pris = T.pris; T.pris = new Set();
+    await metListe({ ...l, items: l.items.filter((a) => a === g || !pris.has(a.id)).map((a) => (a === g ? M.regroupe(x, g) : a)) }, garde ? [{ t: 'meta', met: { id: 'synonymes', v: M.retient(syn || {}, x, g) } }] : []);
+    fermeFeuille(); affiche(); dit(`Regroupés sous « ${g.nom} »`, false, async () => { await metListe(l, garde ? [syn ? { t: 'meta', met: { id: 'synonymes', v: syn } } : { t: 'meta', ote: 'synonymes' }] : []); affiche(); });
+  },
+  async separe(d) { const v = { ...meta('synonymes', {}) }; delete v[d.v]; await metMeta('synonymes', v); affiche(); dit('Séparés dans vos prochaines listes'); },
   menuListe(d) { const l = S.lists.get(d.v); const autres = [...S.lists.values()].sort((a, b) => b.creeLe - a.creeLe); ouvreFeuille('Mes listes', `<ul style="margin-bottom:18px">${autres.map((x) => `<li><button class="rang" data-a="ouvreListe" data-v="${x.id}"><span class="g nomplat" style="font-weight:${x.id === l.id ? 600 : 400}">${esc(x.nom)}</span><span class="doux">${avancement(x).t}</span></button></li>`).join('')}</ul><form data-form="nomListe" data-v="${l.id}"><label class="ch" style="margin:0 0 12px"><span>Renommer cette liste</span><input name="nom" value="${esc(l.nom)}" enterkeyhint="done"></label></form>` + menuB([['Nouvelle liste vide', 'listeVide'], ['Supprimer cette liste', 'oteListe', `data-v="${l.id}"`, 'nu']])); },
   async ouvreListe(d) { await metMeta('listeActive', d.v); fermeFeuille(); va('courses/' + d.v, true); affiche(false); },
   async oteListe(d) { const l = S.lists.get(d.v); if (!await demande({ titre: 'Supprimer cette liste ?', texte: `« ${l.nom} » et ses produits seront effacés.`, oui: 'Supprimer', danger: true })) return; await enregistre([{ t: 'lists', ote: l.id }]); fermeFeuille(); va('courses', true); affiche(false); },
@@ -851,7 +885,9 @@ const formulaires = {
     await enregistre(ops); const enCuisine = route().n === 'cuisine'; fermeFeuille(); if (enCuisine) retour('fiche/' + h.recipeId); else affiche(); dit('Ajouté à votre historique');
   },
   async produit(f) { const q = quantites(f); if (!q) return; const nom = f.nom.value.trim(); if (!nom) return; await enregistre([{ t: 'pantry', met: { id: f.dataset.v || M.uid(), nom, q: q[0].q, u: q[0].q == null ? '' : q[0].u, rayon: f.rayon.value || M.devineRayon(nom), peremption: f.peremption.value || null } }]); fermeFeuille(); affiche(); },
-  async article(f) { const i = M.parseIngredient(f.a.value); if (!i) return; const l = S.lists.get(f.dataset.l); await metListe({ ...l, items: [...l.items, { id: M.uid(), cle: M.cleNom(i.nom), nom: i.nom, rayon: i.rayon, qs: i.q == null ? [] : [{ q: i.q, u: i.u }], sansQ: i.q == null, pour: [], ok: false, manuel: true, maison: false }] }); affiche(); $('[name=a]')?.focus({ preventScroll: true }); },
+  async article(f) { const i = M.parseIngredient(f.a.value); if (!i) return; const l = S.lists.get(f.dataset.l); const cle = M.cleCourses(i.nom, meta('synonymes', {}));
+    const deja = l.items.find((a) => M.cleCourses(a.nom, meta('synonymes', {})) === cle && !a.ok && !a.maison);
+    if (deja) { if (i.q != null) { const q = { q: i.q, u: i.u }; await metArticle(l, deja.id, { qs: M.additionne([...deja.qs, q]), ...(deja.manuel ? {} : { plusMain: M.additionne([...(deja.plusMain || []), q]) }) }); } affiche(); $('[name=a]')?.focus({ preventScroll: true }); dit(i.q != null ? `Ajouté à « ${deja.nom} »` : `« ${deja.nom} » est déjà dans la liste`); return; } await metListe({ ...l, items: [...l.items, { id: M.uid(), cle: M.cleNom(i.nom), nom: i.nom, rayon: i.rayon, qs: i.q == null ? [] : [{ q: i.q, u: i.u }], sansQ: i.q == null, pour: [], ok: false, manuel: true, maison: false }] }); affiche(); $('[name=a]')?.focus({ preventScroll: true }); },
   async modArticle(f) { const q = quantites(f); if (!q) return; const nom = f.nom.value.trim(); if (!nom) return; await metArticle(S.lists.get(f.dataset.l), f.dataset.v, { nom, qs: q.filter((x) => x.q != null), rayon: f.rayon.value }); fermeFeuille(); affiche(); },
   async nomListe(f) { const l = S.lists.get(f.dataset.v); await metListe({ ...l, nom: f.nom.value.trim() || l.nom }); fermeFeuille(); affiche(); },
   delai: (f) => A.delaiOui({ v: M.parseNombre(f.j.value) }),
