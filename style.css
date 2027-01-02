@@ -93,9 +93,10 @@ input[type=checkbox]{width:26px;height:26px;margin:0;accent-color:var(--action);
 .faits{margin:24px 24px 0;padding:18px 0;border-block:1px solid var(--trait);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;text-align:center}
 .faits dt{color:var(--doux);font-size:14px}.faits dd{font-weight:600;font-size:16px}
 .etape{display:flex;gap:16px;margin-top:18px}.etape .t{font-size:26px;line-height:1.1;color:var(--action);min-width:22px}.etape p{white-space:pre-wrap}
-.barretri{display:grid;grid-template-columns:1fr 1fr;gap:10px;background:var(--blanc);border-radius:20px;padding:10px}.barretri .b.danger:disabled{background:var(--beige);color:var(--doux)}
+.barretri .b{padding:8px 6px;min-height:50px;font-size:15px}.barretri{display:grid;grid-template-columns:1fr .8fr 1.15fr;gap:8px;background:var(--blanc);border-radius:20px;padding:10px}.barretri .b.danger:disabled{background:var(--beige);color:var(--doux)}
 #messages p button{margin-left:14px;min-height:40px;padding:0 6px;color:#F3D9B8;font-weight:600;text-decoration:underline;text-underline-offset:3px;pointer-events:auto}
 #messages p:has(button){display:flex;align-items:center;padding-block:4px}
+.partie h3,h3.partie{font-size:18px;color:var(--action);margin-top:20px;padding-bottom:4px}
 /* choisir dans la liste */
 .derouler>.g{flex:1;min-width:0}.derouler{display:flex;align-items:center;gap:12px;text-align:left;min-height:52px}.derouler>svg{color:var(--action)}
 .fixe{position:sticky;top:0;z-index:3;background:var(--creme);padding:10px 0 8px}

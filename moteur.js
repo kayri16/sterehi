@@ -105,15 +105,26 @@ export function parseIngredient(ligne) {
 const MOTS = [
   ['Surgelés', 'surgele surgelee'],
   ['Conserves', 'conserve|en boite|boite|concentre tomate|tomate pelee|tomate concassee|coulis|pulpe tomate|sauce tomate|lait coco|creme coco|coeur palmier|cornichon|capre'],
-  ['Épicerie', 'bouillon|fond veau|fumet|huile|vinaigre|sauce soja|sauce huitre|nuoc mam|sauce poisson|beurre cacahuete|sel|poivre|farine|sucre|maizena|fecule|levure|moutarde|miel|curry|cumin|paprika|curcuma|cannelle|ras hanout|massale|epice|herbe provence|origan|laurier|safran|muscade|piment poudre|ail poudre|oignon poudre|gingembre poudre|chapelure|amande|noix cajou|cacahuete|sesame|raisin sec|abricot sec|pruneau|ketchup|mayonnaise|chocolat|vanille|olive|gros sel|eau'],
-  ['Féculents', 'pomme terre|patate douce|riz|pate|spaghetti|tagliatelle|macaroni|penne|lasagne|linguine|vermicelle|nouille|coquillette|semoule|couscou|boulgour|quinoa|ble|lentille|pois chiche|pois casse|haricot rouge|haricot blanc|pain|gnocchi|manioc|igname|polenta|tortilla'],
-  ['Viandes et poissons', 'poulet|dinde|boeuf|veau|agneau|canard|lapin|viande|steak|escalope|merguez|saucisse|cuisse|pilon|gigot|cotelette|poisson|saumon|thon|cabillaud|colin|lieu|dorade|bar|merlu|truite|sardine|maquereau|crevette|gambas|moule|calamar|poulpe|seiche|saint jacques|crabe|langouste|fruit mer|kefta|jambon|lardon'],
-  ['Produits laitiers', 'lait|creme|beurre|fromage|yaourt|parmesan|mozzarella|gruyere|emmental|comte|feta|ricotta|mascarpone|cheddar|chevre|boursin'],
+  ['Épicerie', 'bouillon|fond veau|fumet|huile|vinaigre|sauce soja|sauce huitre|nuoc mam|sauce poisson|beurre cacahuete|sel|poivre|farine|sucre|maizena|fecule|levure|moutarde|miel|curry|cumin|paprika|curcuma|cannelle|ras hanout|massale|epice|herbe provence|origan|laurier|safran|muscade|piment poudre|ail poudre|oignon poudre|gingembre poudre|chapelure|amande|noix cajou|cacahuete|sesame|raisin sec|abricot sec|pruneau|ketchup|mayonnaise|chocolat|vanille|olive|gros sel|eau|massala|masala|tandoori|colombo|quatre epice|sirop|confiture|cacao|harissa|tabasco|worcestershire|sriracha|tahini|graine|cube|roux|levure chimique|bicarbonate|cafe|the'],
+  ['Féculents', 'pomme terre|patate douce|riz|pate|spaghetti|tagliatelle|macaroni|penne|lasagne|linguine|vermicelle|nouille|coquillette|semoule|couscou|boulgour|quinoa|ble|lentille|pois chiche|pois casse|haricot rouge|haricot blanc|pain|gnocchi|manioc|igname|polenta|tortilla|wrap|naan|pita|bun|galette|mine|fusilli|farfalle|frite|potatoe|puree'],
+  ['Viandes et poissons', 'poulet|dinde|boeuf|veau|agneau|canard|lapin|viande|steak|escalope|merguez|saucisse|cuisse|pilon|gigot|cotelette|poisson|saumon|thon|cabillaud|colin|lieu|dorade|bar|merlu|truite|sardine|maquereau|crevette|gambas|moule|calamar|poulpe|seiche|saint jacques|crabe|langouste|fruit mer|kefta|jambon|lardon|tilapia|capitaine|vivaneau|merou|thazard|carangue|rouget|eglefin|fletan|lotte|raie|hareng|anchois|perche|panga|morue|sole|sandre|espadon|legine|mahi mahi|surimi|ecrevisse|homard|langoustine|palourde|huitre|brochette|cordon bleu|nugget|bacon|bavette|entrecote|faux filet|cote porc|paupiette|foie|gesier|cabri|volaille|escalope|plaquette boeuf'],
+  ['Produits laitiers', 'lait|creme|beurre|fromage|yaourt|parmesan|mozzarella|gruyere|emmental|comte|feta|ricotta|mascarpone|cheddar|chevre|boursin|kiri|vache rit|raclette|halloumi|burrata|skyr|mimolette|cantal|edam|gouda'],
   ['Produits frais', 'oeuf|pate feuilletee|pate brisee|pate filo|feuille brick|tofu|houmou'],
-  ['Fruits et légumes', 'oignon|ail|echalote|carotte|courgette|tomate|aubergine|poivron|poireau|chou|brocoli|epinard|haricot vert|haricot|petit pois|champignon|salade|laitue|concombre|celeri|navet|betterave|courge|potiron|potimarron|butternut|fenouil|asperge|artichaut|radi|mai|avocat|citron|orange|mangue|ananas|banane|pomme|poire|raisin|combava|gingembre|persil|coriandre|menthe|basilic|ciboulette|thym|romarin|aneth|cive|piment|chouchou|brede|legume|fruit|papaye|coco'],
+  ['Fruits et légumes', 'oignon|ail|echalote|carotte|courgette|tomate|aubergine|poivron|poireau|chou|brocoli|epinard|haricot vert|haricot|petit pois|champignon|salade|laitue|concombre|celeri|navet|betterave|courge|potiron|potimarron|butternut|fenouil|asperge|artichaut|radi|mai|avocat|citron|orange|mangue|ananas|banane|pomme|poire|raisin|combava|gingembre|persil|coriandre|menthe|basilic|ciboulette|thym|romarin|aneth|cive|piment|chouchou|brede|legume|fruit|papaye|coco|bringelle|margoze|pipangaille|christophine|giraumon|gombo|songe|roquette|endive|mache|feve|citronnelle|caloupile|pak choi|pousse bambou|kiwi|fraise|framboise|melon|pasteque|grenade|litchi|goyavier|estragon|sauge|salsifi|topinambour|chou fleur'],
 ].map(([r, l]) => [r, l.split('|').map((m) => ' ' + cleNom(m) + ' ')]);
 const SPECIAUX = [[/ pate (feuilletee|brisee|filo|sablee|pizza) /, 'Produits frais'], [/ (thon|sardine|maquereau) .*(boite|conserve) /, 'Conserves'], [/ pomme terre /, 'Féculents']];
+// Rayons choisis par l'utilisatrice : { clé du produit: { rayon, nom } }.
+let appris = new Map();
+export const apprend = (x) => { appris = new Map(Object.entries(x || {}).filter(([k, v]) => k && RAYONS.includes(v?.rayon)).map(([k, v]) => [k, v.rayon])); };
+// Son choix d'abord, puis le dictionnaire, puis un produit voisin : « tilapia » appris classe aussi « filets de tilapia ».
 export function devineRayon(nom) {
+  const k = cleCourses(nom); if (appris.has(k)) return appris.get(k);
+  const d = dictionnaire(nom); if (d !== 'Autres') return d;
+  const t = ' ' + k + ' '; const v = [...appris.keys()].filter((m) => t.includes(' ' + m + ' ')).sort((a, b) => b.length - a.length)[0];
+  return v ? appris.get(v) : 'Autres';
+}
+export function rayonDe(nom, rayon) { const k = cleCourses(nom); return appris.has(k) ? appris.get(k) : rayon && rayon !== 'Autres' ? rayon : devineRayon(nom); }
+function dictionnaire(nom) {
   const t = ' ' + cleNom(nom) + ' ';
   if (/ surgele/.test(t)) return 'Surgelés';
   for (const [re, r] of SPECIAUX) if (re.test(t)) return r;
@@ -235,7 +246,7 @@ export function contientExclu(r, exclus) {
 // ---------- suggestions ----------
 export function couverture(r, garde, auj = isoJour()) {
   const dispo = garde.filter((p) => !(p.q === 0) && !(p.peremption && p.peremption < auj)).map((p) => cleNom(p.nom)).filter(Boolean);
-  const besoin = r.ingredients.map((i) => cleNom(i.nom));
+  const besoin = vraisIngredients(r.ingredients).map((i) => cleNom(i.nom));
   const ok = besoin.filter((b) => dispo.some((d) => d === b || (' ' + b + ' ').includes(' ' + d + ' '))).length;
   return { ok, total: besoin.length };
 }
@@ -262,7 +273,7 @@ const EMBALLAGE = new Set(['quelque', 'peu', 'brin', 'gousse', 'feuille', 'branc
 const PREPARATION = new Set('tete hache hachee emince emincee cisele ciselee rape rapee ecrase ecrasee epluche epluchee presse pressee coupe coupee decoupe decoupee tranche tranchee lave lavee frai fraiche rondelle lamelle cube finement gro gros grosse moyen moyenne petit petite beau belle'.split(' '));
 const INSEPARABLES = / petit (poi|suisse|beurre|sale|epeautre|legume)( |$)/;
 export function cleCourses(nom, syn = {}) {
-  const c = cleNom(nom); const sans = cleNom(String(nom).replace(/\([^)]*\)/g, ' ')) || c; const frais = devineRayon(nom) === 'Fruits et légumes' && !INSEPARABLES.test(' ' + sans + ' ');
+  const c = cleNom(nom); const sans = cleNom(String(nom).replace(/\([^)]*\)/g, ' ')) || c; const frais = dictionnaire(nom) === 'Fruits et légumes' && !INSEPARABLES.test(' ' + sans + ' ');
   const k = sans.split(' ').filter((m) => !EMBALLAGE.has(m) && !/^\d+$/.test(m) && !(frais && PREPARATION.has(m))).join(' ') || c;
   return Object.hasOwn(syn, c) ? syn[c].cle : Object.hasOwn(syn, k) ? syn[k].cle : k;
 }
@@ -279,7 +290,7 @@ export function agrege(repas, syn = {}) { // repas : [{ recette, portions }], sy
   const m = new Map(); const noms = new Map(Object.values(syn).map((x) => [x.cle, x.nom]));
   for (const { recette, portions } of repas) {
     const f = facteur(portions, recette.portions);
-    for (const i of recette.ingredients) {
+    for (const i of vraisIngredients(recette.ingredients)) {
       const c = cleCourses(i.nom, syn); if (!c) continue;
       if (!m.has(c)) m.set(c, { nom: noms.get(c) || i.nom, rayon: i.rayon, qs: [], pour: new Set(), sansQ: false });
       const e = m.get(c); e.pour.add(recette.nom); if (!noms.has(c)) { const n = plusSimple(e.nom, i.nom, c); if (n !== e.nom) { e.nom = n; e.rayon = i.rayon; } }
@@ -343,6 +354,35 @@ export function lireTitres(texte) {
   }
   return res;
 }
+
+// ---------- parties : « Pour la salade », « Sauce : » ----------
+// Un titre reste une simple ligne de la liste ; il est reconnu partout et n'est jamais compté comme un produit ou une étape.
+const NOMS_PARTIE = new Set(['salade', 'sauce', 'marinade', 'vinaigrette', 'garniture', 'pate', 'farce', 'assaisonnement', 'topping', 'accompagnement', 'finition', 'dressage']);
+export function titreDe(ligne) {
+  const brut = txt(ligne).trim(); const s = brut.replace(/^[\s#*•·▪–—-]+/, '').replace(/[\s*]+$/, ''); if (!s || s.length > 60) return null;
+  const net = () => maj(s.replace(/[\s:]+$/, '').replace(/^(?:les\s+)?(?:ingr[ée]dients?|[ée]tapes?)\s+(?=pour\s)/i, '').trim()) || null;
+  if ((/:$/.test(s) || /^#/.test(brut)) && s.split(/\s+/).length <= 8) return net();
+  if (/\d/.test(s)) return null;
+  if (/^(?:les\s+)?(?:ingr[ée]dients?|[ée]tapes?)\s+(?:pour\s|de\s|du\s|d['’])/i.test(s)) return net();
+  return /^pour\s+(?:(?:(?:la|le|les)\s+|l['’]\s*)[^\s,.;]+(?:\s+(?:à|a|de|du|au|aux|et)\s+[^\s,.;]+(?:\s+[^\s,.;]+)?)?|servir|d[ée]corer|accompagner|finir)$/i.test(s) ? net() : null;
+}
+function reperes(l) { // l : [{ texte, q }] -> titre ou null pour chaque ligne
+  const libre = l.map((x) => x.q == null || x.q === ''); const t = l.map((x, i) => (libre[i] ? titreDe(x.texte) : null)); const court = l.map((x, i) => libre[i] && !t[i] && i < l.length - 1 && NOMS_PARTIE.has(cleNom(x.texte)));
+  const cri = l.map((x, i) => libre[i] && /^[^a-zà-ÿ\d]{4,}$/.test(x.texte) && /[A-ZÀ-Ý]{3}/.test(x.texte)); if (cri.filter(Boolean).length <= l.length / 2) cri.forEach((c, i) => { if (c && !t[i]) t[i] = maj(l[i].texte.trim().toLowerCase()); });
+  // « Salade » seul est un vrai produit, sauf s'il ouvre une liste qui a plusieurs parties.
+  if ((t[0] || court[0]) && t.filter(Boolean).length + court.filter(Boolean).length >= 2) court.forEach((c, i) => { if (c && !t[i]) t[i] = maj(l[i].texte.trim()); });
+  return t;
+}
+const decoupe = (l, t) => { const r = []; l.forEach((x, i) => { if (t[i]) r.push({ titre: t[i], l: [] }); else { if (!r.length) r.push({ titre: null, l: [] }); r.at(-1).l.push({ x, i }); } }); return r; };
+export const titresIngredients = (l) => reperes(l.map((i) => ({ texte: i.nom, q: i.q })));
+export const partiesIngredients = (l) => decoupe(l, titresIngredients(l));
+export const vraisIngredients = (l) => partiesIngredients(l).flatMap((p) => p.l.map((y) => y.x));
+export const partiesEtapes = (l) => { let n = 0; return decoupe(l, reperes(l.map((texte) => ({ texte, q: null })))).map((p) => ({ titre: p.titre, l: p.l.map((y) => ({ e: y.x, n: n++ })) })); };
+export const vraiesEtapes = (l) => partiesEtapes(l).flatMap((p) => p.l.map((y) => ({ e: y.e, titre: p.titre })));
+// Texte d'une zone : une ligne vide avant chaque partie, pour bien les voir.
+const enTexte = (lignes, t) => lignes.map((l, i) => (i && t[i] ? '\n' : '') + l).join('\n');
+export const texteIngredients = (l) => enTexte(l.map(ligneIngredient), titresIngredients(l));
+export const texteEtapes = (l) => enTexte(l, reperes(l.map((texte) => ({ texte, q: null }))));
 
 // ---------- ingrédients en texte, une ligne chacun ----------
 export const ligneIngredient = (i) => (i.q == null ? i.nom : (i.u === 'pièce' ? fmtNombre(i.q) : fmtQ(i.q, i.u)) + ' ' + i.nom);
